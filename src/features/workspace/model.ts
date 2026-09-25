@@ -5,11 +5,12 @@ export type Format = 'Markdown' | 'LaTeX' | 'Typst' | '富文本'
 export interface Problem {
   id: string; project: string; title: string; slug: string; kind: Kind; tags: string[]
   time: number; memory: number; format: Format; statements: Record<string, string>
-  code: string; sampleIn: string; sampleOut: string; count: number; tests?: TestCase[]
+  code: string; sampleIn: string; sampleOut: string; count: number; tests?: TestCase[]; resources?: CodeResource[]
 }
 export interface TestCase {
   id: string; group: string; source: '手写数据' | '生成器'; input: string; expected: string
 }
+export interface CodeResource { id: string; role: string; path: string; language: 'C++' | 'Java' | 'Python'; content: string }
 export interface Project { id: string; name: string; path: string }
 export interface Contest { id: string; project: string; name: string; problems: string[] }
 export interface DemoState { version: 1; projects: Project[]; problems: Problem[]; contests: Contest[] }
