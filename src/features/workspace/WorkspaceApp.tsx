@@ -40,18 +40,27 @@ export default function WorkspaceApp() {
   useEffect(()=>{try{localStorage.setItem('shammaru-preview-v1',JSON.stringify(state));setSaveError(false)}catch{setSaveError(true)}},[state])
   useEffect(()=>{document.documentElement.classList.toggle('dark',dark)},[dark])
   useEffect(()=>{const mq=matchMedia('(prefers-color-scheme: dark)');const handler=()=>setSystemDark(mq.matches);mq.addEventListener('change',handler);return()=>mq.removeEventListener('change',handler)},[])
-  useEffect(()=>{const handle=(e:KeyboardEvent)=>{if((e.metaKey||e.ctrlKey)&&e.key==='k'){e.preventDefault();setMenu(true);setPage('library');document.querySelector<HTMLInputElement>('[aria-label="搜索题目"]')?.focus()}};window.addEventListener('keydown',handle);return()=>window.removeEventListener('keydown',handle)},[])
+  useEffect(()=>{const handle=(e:KeyboardEvent)=>{if((e.metaKey||e.ctrlKey)&&e.key==='k'){e.preventDefault();if(closed){setMessage('请先打开一个历史项目，再搜索题目。');return}setMenu(true);setPage('library');document.querySelector<HTMLInputElement>('[aria-label="搜索题目"]')?.focus()}};window.addEventListener('keydown',handle);return()=>window.removeEventListener('keydown',handle)},[closed])
   useEffect(()=>{if(message){const t=setTimeout(()=>setMessage(''),6000);return()=>clearTimeout(t)}},[message])
   useEffect(()=>{
     if(!window.windowControls) return
     void window.windowControls.isMaximized().then(setWindowMaximized)
     return window.windowControls.onMaximizedChange(setWindowMaximized)
   },[])
-  function navigate(p:Page){setPage(p);setClosed(p==='home');setMenu(false)}
+  function navigate(p:Page){
+    if(closed && p!=='home' && p!=='settings' && p!=='guide'){
+      setMessage('请先从历史项目中打开一个项目，再进入题库、组卷或版本管理。')
+      return
+    }
+    setPage(p);setClosed(p==='home');setMenu(false)
+  }
   function selectProblem(id:string){setSelected(id);setPage('problem');setClosed(false);setMenu(false)}
   function selectProject(id:string){setProject(id);setSelected(state.problems.find(p=>p.project===id)?.id??'');setPage('library');setClosed(false);setMenu(false)}
   function update(changes:Partial<Problem>){setState(s=>({...s,problems:s.problems.map(p=>p.id===selected?{...p,...changes}:p)}))}
-  function create(){setName('');setDialog('problem')}
+  function create(){
+    if(closed){setMessage('请先打开一个历史项目，再创建题目。');return}
+    setName('');setDialog('problem')
+  }
   function submit(){
     if(dialog==='project'){const id=crypto.randomUUID();setState(s=>({...s,projects:[...s.projects,{id,name:name.trim(),path:'浏览器演示项目'}]}));setProject(id);setSelected('');setPage('library')}
     if(dialog==='problem'){const id=crypto.randomUUID();const p:Problem={id,project,title:name.trim(),slug:'problem-'+id.slice(0,6),kind,tags:[],time:1000,memory:256,format:'Markdown',statements:{'zh-CN':'## 题目描述\n\n从这里开始编写你的题目。\n\n## 输入格式\n\n## 输出格式\n\n## 数据范围\n'},code:'// 参考实现\n',sampleIn:'',sampleOut:'',count:0};setState(s=>({...s,problems:[...s.problems,p]}));selectProblem(id);setSection('statement')}
@@ -60,7 +69,7 @@ export default function WorkspaceApp() {
   }
   function download(){const snapshot={kind:'shammaru-ui-preview',verified:false,target:exportTarget,createdAt:new Date().toISOString(),project:currentProject,problems:state.problems.filter(p=>p.project===project),contests:state.contests.filter(c=>c.project===project)};const url=URL.createObjectURL(new Blob([JSON.stringify(snapshot,null,2)],{type:'application/json'}));const link=document.createElement('a');link.href=url;link.download='shammaru-preview-snapshot.json';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);setDialog(null);setMessage('已下载前端演示快照（JSON），不是可用于 OJ 的题包。')}
   return <div className={`app-shell ${ai&&!closed?'with-agent':''} ${menu?'menu-open':''} ${closed?'is-home':''}`}>
-    <Sidebar state={state} project={project} selected={selected} page={page} query={query} setQuery={setQuery} navigate={navigate} selectProject={selectProject} selectProblem={selectProblem} create={create} addProject={()=>{setName('');setDialog('project')}}/>
+    <Sidebar state={state} project={project} selected={selected} page={page} query={query} setQuery={setQuery} navigate={navigate} selectProject={selectProject} selectProblem={selectProblem} create={create} addProject={()=>{setName('');setDialog('project')}} projectOpen={!closed}/>
     <div className="main-column"><header className="topbar window-titlebar"><div className="topbar-brand"><span className="topbar-mark">sh</span><strong>shammaru</strong></div><Button className="mobile-menu" size="icon-sm" variant="ghost" aria-label="打开项目导航" onClick={()=>setMenu(v=>!v)}><Menu/></Button><div className="breadcrumb"><Button variant="ghost" size="icon-xs" aria-label="返回工作区首页" onClick={()=>navigate('home')}><Home/></Button><ChevronRight size={13}/><FolderOpen size={14}/><span>{closed?'工作区首页':currentProject.name}</span>{!closed&&<><ChevronRight size={13}/><span>{page==='problem'?problem?.title:'工作区'}</span></>}</div><div className="topbar-actions">{!closed&&<Badge variant="outline">本地预览</Badge>}{!closed&&<Button variant="ghost" size="sm" onClick={()=>navigate('history')}><GitBranch data-icon="inline-start"/>main</Button>}{!closed&&<Button variant="outline" size="sm" onClick={()=>setDialog('export')}><Download data-icon="inline-start"/>导出</Button>}<Button aria-label="切换 AI 面板" variant={ai&&!closed?'secondary':'ghost'} size="icon-sm" onClick={()=>setAi(v=>!v)}><PanelRight/></Button>{!closed&&<Button variant="ghost" size="sm" className="close-project" onClick={()=>{setClosed(true);setPage('home');setAi(false);setMessage('项目已关闭，仍保留在最近项目中。')}}><X data-icon="inline-start"/>关闭项目</Button>}{hasWindowControls&&<div className="window-controls"><button className="window-control" aria-label="最小化窗口" onClick={()=>window.windowControls?.minimize()}><Minus size={14}/></button><button className="window-control" aria-label={windowMaximized?'还原窗口':'最大化窗口'} onClick={()=>window.windowControls?.toggleMaximize()}>{windowMaximized?<Square size={12}/>:<Square size={14}/>}</button><button className="window-control close" aria-label="关闭窗口" onClick={()=>window.windowControls?.close()}><X size={14}/></button></div>}</div></header>
       <main>{closed?<ProjectPages page="home" state={state} project={project} query={query} selectProblem={selectProblem} selectProject={selectProject} create={create} change={setState} copy={()=>undefined} dark={dark} theme={theme} setTheme={setTheme} notice={setMessage}/>:page==='problem'&&problem?<ProblemWorkspace key={problem.id} problem={problem} update={update} dark={dark} section={section} setSection={setSection} notice={setMessage}/>:<ProjectPages key={`${page}-${project}`} page={page==='problem'?'library':page} state={state} project={project} query={query} selectProblem={selectProblem} selectProject={selectProject} create={create} change={setState} copy={p=>{setCopySource(p);setName(p.title+' · 副本');setCopyTarget(project);setDialog('copy')}} dark={dark} theme={theme} setTheme={setTheme} notice={setMessage}/>}</main>
       <footer className="statusbar"><span><GitBranch size={12}/>main<span className="status-dot"/>{saveError?'草稿保存失败':'浏览器草稿已保存'}</span><span>前端原型 · 未连接本地文件与模型服务<span>UTF-8</span></span></footer>
