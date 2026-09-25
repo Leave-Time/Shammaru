@@ -1,0 +1,64 @@
+import { useEffect, useState } from 'react'
+import { ChevronRight, Download, FolderOpen, GitBranch, Menu, PanelRight, Plus, X } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { Badge } from '@/components/ui/badge'
+import { Input } from '@/components/ui/input'
+import { Dialog, DialogContent, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog'
+import { Field, FieldGroup, FieldLabel } from '@/components/ui/field'
+import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
+import { Sidebar } from './Sidebar'
+import { loadDemo, type Page, type Section, type Kind, type Problem } from './model'
+import { ProblemWorkspace } from '../editor/ProblemWorkspace'
+import { ProjectPages } from './ProjectPages'
+import { AgentPanel } from '../agent/AgentPanel'
+
+export default function WorkspaceApp() {
+  const [state,setState]=useState(loadDemo)
+  const [project,setProject]=useState(state.projects[0].id)
+  const [selected,setSelected]=useState(state.problems[0]?.id??'')
+  const [page,setPage]=useState<Page>('problem')
+  const [section,setSection]=useState<Section>('statement')
+  const [query,setQuery]=useState('')
+  const [ai,setAi]=useState(true)
+  const [menu,setMenu]=useState(false)
+  const [theme,setTheme]=useState('system')
+  const [systemDark,setSystemDark]=useState(matchMedia('(prefers-color-scheme: dark)').matches)
+  const [message,setMessage]=useState('')
+  const [saveError,setSaveError]=useState(false)
+  const [dialog,setDialog]=useState<'problem'|'project'|'copy'|'export'|null>(null)
+  const [name,setName]=useState('')
+  const [kind,setKind]=useState<Kind>('传统题')
+  const [copySource,setCopySource]=useState<Problem|null>(null)
+  const [copyTarget,setCopyTarget]=useState(project)
+  const [exportTarget,setExportTarget]=useState('Polygon')
+  const dark=theme==='dark'||(theme==='system'&&systemDark)
+  const problem=state.problems.find(p=>p.id===selected&&p.project===project)
+  const currentProject=state.projects.find(p=>p.id===project)!
+  useEffect(()=>{try{localStorage.setItem('shammaru-preview-v1',JSON.stringify(state));setSaveError(false)}catch{setSaveError(true)}},[state])
+  useEffect(()=>{document.documentElement.classList.toggle('dark',dark)},[dark])
+  useEffect(()=>{const mq=matchMedia('(prefers-color-scheme: dark)');const handler=()=>setSystemDark(mq.matches);mq.addEventListener('change',handler);return()=>mq.removeEventListener('change',handler)},[])
+  useEffect(()=>{const handle=(e:KeyboardEvent)=>{if((e.metaKey||e.ctrlKey)&&e.key==='k'){e.preventDefault();setMenu(true);setPage('library');document.querySelector<HTMLInputElement>('[aria-label="搜索题目"]')?.focus()}};window.addEventListener('keydown',handle);return()=>window.removeEventListener('keydown',handle)},[])
+  useEffect(()=>{if(message){const t=setTimeout(()=>setMessage(''),6000);return()=>clearTimeout(t)}},[message])
+  function navigate(p:Page){setPage(p);setMenu(false)}
+  function selectProblem(id:string){setSelected(id);setPage('problem');setMenu(false)}
+  function selectProject(id:string){setProject(id);setSelected(state.problems.find(p=>p.project===id)?.id??'');setPage('library');setMenu(false)}
+  function update(changes:Partial<Problem>){setState(s=>({...s,problems:s.problems.map(p=>p.id===selected?{...p,...changes}:p)}))}
+  function create(){setName('');setDialog('problem')}
+  function submit(){
+    if(dialog==='project'){const id=crypto.randomUUID();setState(s=>({...s,projects:[...s.projects,{id,name:name.trim(),path:'浏览器演示项目'}]}));setProject(id);setSelected('');setPage('library')}
+    if(dialog==='problem'){const id=crypto.randomUUID();const p:Problem={id,project,title:name.trim(),slug:'problem-'+id.slice(0,6),kind,tags:[],time:1000,memory:256,format:'Markdown',statements:{'zh-CN':'## 题目描述\n\n从这里开始编写你的题目。\n\n## 输入格式\n\n## 输出格式\n\n## 数据范围\n'},code:'// 参考实现\n',sampleIn:'',sampleOut:'',count:0};setState(s=>({...s,problems:[...s.problems,p]}));selectProblem(id);setSection('statement')}
+    if(dialog==='copy'&&copySource){const id=crypto.randomUUID();setState(s=>({...s,problems:[...s.problems,{...structuredClone(copySource),id,project:copyTarget,title:name.trim(),slug:copySource.slug+'-copy-'+id.slice(0,4)}]}));setMessage('已创建独立题目副本，可切换到目标项目查看。')}
+    setDialog(null)
+  }
+  function download(){const snapshot={kind:'shammaru-ui-preview',verified:false,target:exportTarget,createdAt:new Date().toISOString(),project:currentProject,problems:state.problems.filter(p=>p.project===project),contests:state.contests.filter(c=>c.project===project)};const url=URL.createObjectURL(new Blob([JSON.stringify(snapshot,null,2)],{type:'application/json'}));const link=document.createElement('a');link.href=url;link.download='shammaru-preview-snapshot.json';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);setDialog(null);setMessage('已下载前端演示快照（JSON），不是可用于 OJ 的题包。')}
+  return <div className={`app-shell ${ai?'with-agent':''} ${menu?'menu-open':''}`}>
+    <Sidebar state={state} project={project} selected={selected} page={page} query={query} setQuery={setQuery} navigate={navigate} selectProject={selectProject} selectProblem={selectProblem} create={create} addProject={()=>{setName('');setDialog('project')}}/>
+    <div className="main-column"><header className="topbar"><Button className="mobile-menu" size="icon-sm" variant="ghost" aria-label="打开项目导航" onClick={()=>setMenu(v=>!v)}><Menu/></Button><div className="breadcrumb"><FolderOpen size={14}/><span>{currentProject.name}</span><ChevronRight size={13}/><span>{page==='problem'?problem?.title:'工作区'}</span></div><div className="topbar-actions"><Badge variant="outline">界面预览</Badge><Button variant="ghost" size="sm" onClick={()=>navigate('history')}><GitBranch data-icon="inline-start"/>main</Button><Button variant="outline" size="sm" onClick={()=>setDialog('export')}><Download data-icon="inline-start"/>导出</Button><Button aria-label="切换 AI 面板" variant={ai?'secondary':'ghost'} size="icon-sm" onClick={()=>setAi(v=>!v)}><PanelRight/></Button></div></header>
+      <main>{page==='problem'&&problem?<ProblemWorkspace key={problem.id} problem={problem} update={update} dark={dark} section={section} setSection={setSection} notice={setMessage}/>:<ProjectPages key={`${page}-${project}`} page={page==='problem'?'library':page} state={state} project={project} query={query} selectProblem={selectProblem} create={create} change={setState} copy={p=>{setCopySource(p);setName(p.title+' · 副本');setCopyTarget(project);setDialog('copy')}} dark={dark} theme={theme} setTheme={setTheme} notice={setMessage}/>}</main>
+      <footer className="statusbar"><span><GitBranch size={12}/>main<span className="status-dot"/>{saveError?'草稿保存失败':'浏览器草稿已保存'}</span><span>前端原型 · 未连接本地文件与模型服务<span>UTF-8</span></span></footer>
+    </div>
+    {ai&&<AgentPanel problem={problem} dark={dark} close={()=>setAi(false)} accept={(id,base,next)=>{const target=state.problems.find(p=>p.id===id);if(target?.statements['zh-CN']!==base){setMessage('题面已发生变化，请重新生成建议后审阅。');return}setState(s=>({...s,problems:s.problems.map(p=>p.id===id?{...p,statements:{...p.statements,'zh-CN':next}}:p)}));setMessage('已接受演示修改并保存草稿。')}}/>}
+    {message&&<div className="feedback" role="status">{message}<Button variant="ghost" size="icon-xs" aria-label="关闭提示" onClick={()=>setMessage('')}><X/></Button></div>}
+    <Dialog open={dialog!==null} onOpenChange={open=>{if(!open)setDialog(null)}}><DialogContent><DialogTitle>{dialog==='project'?'添加演示项目':dialog==='copy'?'复制到项目':dialog==='export'?'导出预览':'创建一道新题'}</DialogTitle><DialogDescription>{dialog==='export'?'先确认导出流程与目标格式。当前可下载演示快照，尚不生成正式题包。':'原型数据保存于当前浏览器，不会创建本机项目文件。'}</DialogDescription>{dialog==='export'?<FieldGroup><Field><FieldLabel htmlFor="export-target">目标格式</FieldLabel><NativeSelect id="export-target" value={exportTarget} onChange={e=>setExportTarget(e.target.value)}>{['Polygon','Codeforces','DOMjudge','ICPC problem package'].map(v=><NativeSelectOption key={v}>{v}</NativeSelectOption>)}</NativeSelect></Field><div className="export-check"><Badge variant="outline">未验证</Badge><p>包含项目题目、组卷和当前未提交编辑的快照。演示快照为 JSON，不是所选平台的题包。</p></div></FieldGroup>:<FieldGroup><Field><FieldLabel htmlFor="new-name">{dialog==='project'?'项目名称':'题目名称'}</FieldLabel><Input id="new-name" autoFocus value={name} onChange={e=>setName(e.target.value)} placeholder="给你的新想法起个名字"/></Field>{dialog==='problem'&&<Field><FieldLabel htmlFor="kind">题型模板</FieldLabel><NativeSelect id="kind" value={kind} onChange={e=>setKind(e.target.value as Kind)}>{['传统题','交互题','通信题','函数接口题','输出题'].map(v=><NativeSelectOption key={v}>{v}</NativeSelectOption>)}</NativeSelect></Field>}{dialog==='copy'&&<Field><FieldLabel htmlFor="target-project">目标项目</FieldLabel><NativeSelect id="target-project" value={copyTarget} onChange={e=>setCopyTarget(e.target.value)}>{state.projects.map(p=><NativeSelectOption key={p.id} value={p.id}>{p.name}</NativeSelectOption>)}</NativeSelect></Field>}</FieldGroup>}<DialogFooter><Button variant="outline" onClick={()=>setDialog(null)}>取消</Button><Button disabled={dialog!=='export'&&!name.trim()} onClick={dialog==='export'?download:submit}>{dialog==='export'?<Download data-icon="inline-start"/>:<Plus data-icon="inline-start"/>}{dialog==='export'?'下载演示快照':dialog==='copy'?'创建独立副本':'创建'}</Button></DialogFooter></DialogContent></Dialog>
+  </div>
+}

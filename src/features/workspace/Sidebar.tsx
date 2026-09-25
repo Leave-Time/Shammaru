@@ -1,0 +1,22 @@
+import { BookOpen, ChevronDown, FileText, FolderOpen, GitBranch, Layers, Library, Plus, Search, Settings2, Sparkles } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import type { DemoState, Page } from './model'
+
+export function Sidebar({ state, project, selected, page, query, setQuery, navigate, selectProject, selectProblem, create, addProject }: { state: DemoState; project: string; selected: string; page: Page; query: string; setQuery: (v: string) => void; navigate: (p: Page) => void; selectProject: (id: string) => void; selectProblem: (id: string) => void; create: () => void; addProject: () => void }) {
+  return <aside className="workspace-sidebar">
+    <div className="brand"><span className="brand-mark"><Layers size={19}/></span><strong>shammaru</strong><span className="brand-caption">出题工作台</span></div>
+    <div className="sidebar-search"><Search size={15}/><Input aria-label="搜索题目" value={query} onChange={e => {setQuery(e.target.value); navigate('library')}} placeholder="搜索题目…"/><kbd>⌘ K</kbd></div>
+    <nav className="sidebar-nav" aria-label="工作区导航">
+      <Button variant={page === 'library' ? 'secondary' : 'ghost'} onClick={() => navigate('library')}><Library data-icon="inline-start"/>题库概览<span className="nav-count">{state.problems.filter(p=>p.project === project).length}</span></Button>
+      <Button variant={page === 'contests' ? 'secondary' : 'ghost'} onClick={() => navigate('contests')}><Layers data-icon="inline-start"/>比赛组卷</Button>
+      <Button variant={page === 'history' ? 'secondary' : 'ghost'} onClick={() => navigate('history')}><GitBranch data-icon="inline-start"/>版本管理</Button>
+    </nav>
+    <div className="sidebar-label">工作区项目<Button size="icon-xs" variant="ghost" aria-label="添加项目" onClick={addProject}><Plus/></Button></div>
+    <div className="project-tree">{state.projects.map(p => <div key={p.id}>
+      <Button className="project-row" variant="ghost" onClick={() => selectProject(p.id)}><ChevronDown data-icon="inline-start" className={p.id === project ? '' : '-rotate-90'}/><FolderOpen data-icon="inline-start"/>{p.name}</Button>
+      {p.id === project && <div className="problem-tree">{state.problems.filter(item=>item.project===p.id).map((item, i) => <Button key={item.id} variant={selected===item.id && page==='problem' ? 'secondary' : 'ghost'} onClick={() => selectProblem(item.id)} className="problem-row"><FileText data-icon="inline-start"/><span className="truncate">{item.title}</span><span className="tree-letter">{String.fromCharCode(65+i)}</span></Button>)}<Button variant="ghost" className="new-problem" onClick={create}><Plus data-icon="inline-start"/>新建题目</Button></div>}
+    </div>)}</div>
+    <div className="sidebar-bottom"><div className="local-note"><span className="status-dot"/>前端预览<span>浏览器本地保存</span></div><Button variant="ghost" onClick={() => navigate('guide')}><BookOpen data-icon="inline-start"/>文档与使用引导</Button><Button variant={page === 'settings' ? 'secondary' : 'ghost'} onClick={() => navigate('settings')}><Settings2 data-icon="inline-start"/>工作区设置</Button><div className="profile"><span className="avatar">L</span><div>本地工作区<small>让好题目从这里开始</small></div><Sparkles size={15}/></div></div>
+  </aside>
+}
