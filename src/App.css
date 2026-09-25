@@ -182,6 +182,11 @@ h2 { font-size: 15px; font-weight: 600; }
 .home-footnote button { margin-left:auto; }
 .export-check { padding:12px; background:var(--muted); border-radius:7px; font-size:12px; line-height:1.8; }
 .export-check p { margin-top:10px; }
+.export-check-summary { display:flex; align-items:center; justify-content:space-between; gap:10px; font-size:11px; }
+.export-check-list { display:flex; flex-direction:column; gap:6px; margin-top:12px; }
+.export-check-row { display:flex; align-items:center; gap:7px; color:var(--success); font-size:11px; }
+.export-check-row.warning { color:var(--destructive); }
+.export-acknowledge { display:flex; align-items:flex-start; gap:9px; margin-top:14px; font-size:11px; line-height:1.6; cursor:pointer; }
 .mobile-menu { display:none; }
 @media(min-width:1500px) { .app-shell.with-agent { grid-template-columns:250px minmax(0,1fr) 340px; } .statement-preview { padding-left:64px; padding-right:64px; } }
 @media(max-width:1150px) { .app-shell.with-agent { grid-template-columns:210px minmax(0,1fr) 270px; } .app-shell { grid-template-columns:210px minmax(0,1fr); } .topbar { padding:0 14px; } .topbar-actions > [data-slot=badge] { display:none; } .problem-heading { padding:22px; } .statement-preview { padding:20px 25px; } .content-scroll { padding:24px; } .agent-conversation { padding:20px 15px; } }
