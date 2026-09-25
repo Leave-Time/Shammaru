@@ -1,4 +1,4 @@
-import { BookOpen, ChevronDown, FileText, FolderOpen, GitBranch, Layers, Library, Plus, Search, Settings2, Sparkles } from 'lucide-react'
+import { BookOpen, ChevronDown, FileText, FolderOpen, GitBranch, Home, Layers, Library, Plus, Search, Settings2, Sparkles } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import type { DemoState, Page } from './model'
@@ -8,6 +8,7 @@ export function Sidebar({ state, project, selected, page, query, setQuery, navig
     <div className="brand"><span className="brand-mark"><Layers size={19}/></span><strong>shammaru</strong><span className="brand-caption">出题工作台</span></div>
     <div className="sidebar-search"><Search size={15}/><Input aria-label="搜索题目" value={query} onChange={e => {setQuery(e.target.value); navigate('library')}} placeholder="搜索题目…"/><kbd>⌘ K</kbd></div>
     <nav className="sidebar-nav" aria-label="工作区导航">
+      <Button variant={page === 'home' ? 'secondary' : 'ghost'} onClick={() => navigate('home')}><Home data-icon="inline-start"/>工作区首页</Button>
       <Button variant={page === 'library' ? 'secondary' : 'ghost'} onClick={() => navigate('library')}><Library data-icon="inline-start"/>题库概览<span className="nav-count">{state.problems.filter(p=>p.project === project).length}</span></Button>
       <Button variant={page === 'contests' ? 'secondary' : 'ghost'} onClick={() => navigate('contests')}><Layers data-icon="inline-start"/>比赛组卷</Button>
       <Button variant={page === 'history' ? 'secondary' : 'ghost'} onClick={() => navigate('history')}><GitBranch data-icon="inline-start"/>版本管理</Button>
