@@ -140,6 +140,14 @@ h2 { font-size: 15px; font-weight: 600; }
 .subtask-note { border-top:1px solid var(--border); margin-top:28px; padding-top:20px; }
 .subtask-note > span { margin-right:12px; }
 .subtask-note p { margin-top:10px; font-size:11px; }
+.test-editor { border:1px solid var(--border); border-radius:8px; padding:16px; margin-bottom:24px; background:color-mix(in oklch, var(--background), var(--muted) 18%); }
+.test-editor-head { display:flex; align-items:center; justify-content:space-between; margin-bottom:14px; }
+.test-editor-head h2 { margin:0; }
+.test-editor-fields { display:grid; grid-template-columns:1fr 1fr 1.4fr; gap:10px; margin-bottom:10px; }
+.test-editor-grid { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+.test-editor-grid textarea { min-height:110px; font-family:'SFMono-Regular',Consolas,monospace; font-size:12px; }
+.test-editor-actions { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-top:12px; font-size:11px; }
+@media(max-width:700px) { .test-editor-fields,.test-editor-grid { grid-template-columns:1fr; } .test-editor-actions { align-items:flex-start; flex-direction:column; } }
 .contest-block { border:1px solid var(--border); border-radius:8px; padding:20px; margin-bottom:24px; }
 .contest-title { display:flex; gap:10px; align-items:center; margin-bottom:16px; }
 .contest-title input { border:0; box-shadow:none; font-weight:600; flex:1; }
