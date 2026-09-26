@@ -80,6 +80,8 @@ export default function WorkspaceApp() {
     if(!window.projectFiles){setMessage('桌面版将在这里打开本地项目；当前浏览器预览使用演示项目。');return}
     const folder=await window.projectFiles.openFolder()
     if(!folder)return
+    const existing=state.projects.find(item=>item.path===folder.path)
+    if(existing){setProject(existing.id);setSelected(state.problems.find(item=>item.project===existing.id)?.id??'');setClosed(false);setPage('library');setMessage(`已重新打开历史项目：${existing.name}`);return}
     const id=crypto.randomUUID()
     setState(s=>({...s,projects:[...s.projects,{id,name:folder.name,path:folder.path}]}))
     setProject(id);setSelected('');setClosed(false);setPage('library');setMessage(`已打开本地项目：${folder.name}。题目文件读取将在文件服务接入后启用。`)
