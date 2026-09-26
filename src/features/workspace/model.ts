@@ -1,4 +1,4 @@
-export type Page = 'home' | 'problem' | 'library' | 'contests' | 'history' | 'settings' | 'guide'
+export type Page = string
 export type Section = 'statement' | 'solutions' | 'tests' | 'metadata'
 export type Kind = '传统题' | '交互题' | '通信题' | '函数接口题' | '输出题'
 export type Format = 'Markdown' | 'LaTeX' | 'Typst' | '富文本'

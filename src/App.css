@@ -172,6 +172,16 @@ h2 { font-size: 15px; font-weight: 600; }
 .settings-content { max-width:650px; margin:0 auto; padding:10px 0 35px; }
 .settings-content > h2 { margin-bottom:10px; }
 .settings-content > p { line-height:1.8; font-size:12px; margin-bottom:24px; }
+.settings-toolbar { margin-bottom:22px; }
+.settings-section { border-top:1px solid var(--border); padding:24px 0 6px; }
+.settings-section > h2 { margin-bottom:8px; }
+.settings-section > p { font-size:11px; line-height:1.7; margin-bottom:16px; }
+.settings-inline-actions { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+.settings-prompt { min-height:120px; resize:vertical; border:1px solid var(--input); border-radius:6px; background:transparent; color:inherit; padding:10px; font:inherit; line-height:1.6; }
+.settings-toggle { display:flex; align-items:flex-start; gap:10px; padding:10px 0; cursor:pointer; }
+.settings-toggle input { margin-top:3px; accent-color:var(--primary); }
+.settings-toggle strong,.settings-toggle small { display:block; }
+.settings-toggle small { color:var(--muted-foreground); font-size:10px; margin-top:3px; }
 .field-help { color:var(--muted-foreground); font-size:10px; line-height:1.5; }
 .settings-divider { margin:30px 0; border-top:1px solid var(--border); }
 .settings-status-row { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:11px 0; border-bottom:1px solid var(--border); font-size:12px; }
