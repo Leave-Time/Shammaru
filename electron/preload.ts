@@ -34,3 +34,7 @@ contextBridge.exposeInMainWorld('windowControls', {
     return () => ipcRenderer.removeListener('window:maximized-changed', handler)
   },
 })
+
+contextBridge.exposeInMainWorld('projectFiles', {
+  openFolder: () => ipcRenderer.invoke('project:open-folder') as Promise<{ path: string; name: string; isDirectory: boolean } | null>,
+})

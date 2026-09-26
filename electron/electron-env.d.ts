@@ -31,4 +31,7 @@ interface Window {
     isMaximized: () => Promise<boolean>
     onMaximizedChange: (listener: (maximized: boolean) => void) => () => void
   }
+  projectFiles?: {
+    openFolder: () => Promise<{ path: string; name: string; isDirectory: boolean } | null>
+  }
 }

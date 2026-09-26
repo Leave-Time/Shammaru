@@ -1,6 +1,7 @@
-import { app, BrowserWindow, ipcMain } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain } from 'electron'
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
+import { promises as fs } from 'node:fs'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 
@@ -59,6 +60,14 @@ ipcMain.on('window:maximize-toggle', () => {
 })
 ipcMain.on('window:close', () => win?.close())
 ipcMain.handle('window:is-maximized', () => win?.isMaximized() ?? false)
+ipcMain.handle('project:open-folder', async () => {
+  if (!win) return null
+  const result = await dialog.showOpenDialog(win, { properties: ['openDirectory'] })
+  if (result.canceled || !result.filePaths[0]) return null
+  const folder = result.filePaths[0]
+  const stat = await fs.stat(folder)
+  return { path: folder, name: path.basename(folder) || folder, isDirectory: stat.isDirectory() }
+})
 
 // Quit when all windows are closed, except on macOS. There, it's common
 // for applications and their menu bar to stay active until the user quits
