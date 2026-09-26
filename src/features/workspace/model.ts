@@ -12,7 +12,7 @@ export interface TestCase {
 }
 export interface CodeResource { id: string; role: string; path: string; language: 'C++' | 'Java' | 'Python'; content: string }
 export interface Project { id: string; name: string; path: string }
-export interface Contest { id: string; project: string; name: string; problems: string[] }
+export interface Contest { id: string; project: string; name: string; problems: string[]; exportTarget?: string }
 export interface CommitRecord { id: string; project: string; message: string; createdAt: string; problemCount: number; testCount: number }
 export interface DemoState { version: 1; projects: Project[]; problems: Problem[]; contests: Contest[]; commits?: CommitRecord[] }
 export const initialState: DemoState = {

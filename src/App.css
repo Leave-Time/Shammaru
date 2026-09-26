@@ -159,6 +159,8 @@ h2 { font-size: 15px; font-weight: 600; }
 .contest-title { display:flex; gap:10px; align-items:center; margin-bottom:16px; }
 .contest-title input { border:0; box-shadow:none; font-weight:600; flex:1; }
 .contest-title [data-slot=badge] { white-space:nowrap; }
+.contest-config { display:flex; align-items:center; gap:10px; margin-bottom:12px; font-size:11px; }
+.contest-config [data-slot=native-select-wrapper] { width:220px; margin-top:0; }
 .contest-row { display:flex; gap:12px; align-items:center; border-top:1px solid var(--border); padding:8px 0; font-size:11px; }
 .letter-box { width:24px; height:24px; border-radius:5px; background:var(--muted); display:grid; place-items:center; font-size:11px; }
 .contest-block [data-slot=native-select-wrapper] { margin-top:14px; }
