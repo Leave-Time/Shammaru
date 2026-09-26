@@ -172,6 +172,7 @@ h2 { font-size: 15px; font-weight: 600; }
 .settings-content { max-width:650px; margin:0 auto; padding:10px 0 35px; }
 .settings-content > h2 { margin-bottom:10px; }
 .settings-content > p { line-height:1.8; font-size:12px; margin-bottom:24px; }
+.field-help { color:var(--muted-foreground); font-size:10px; line-height:1.5; }
 .settings-divider { margin:30px 0; border-top:1px solid var(--border); }
 .settings-status-row { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:11px 0; border-bottom:1px solid var(--border); font-size:12px; }
 .guide-step { display:flex; gap:20px; margin-top:30px; }
