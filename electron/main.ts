@@ -219,10 +219,10 @@ ipcMain.handle('project:run-tests', async (_event, folder: unknown, source: unkn
         let timedOut = false
         let outputExceeded = false
         const maxOutput = 4 * 1024 * 1024
-        const timeout = setTimeout(() => { timedOut = true; child.kill('SIGKILL') }, caseLimit)
+        const timeout = setTimeout(() => { timedOut = true; child.kill() }, caseLimit)
         const collect = (chunk: Buffer, stream: 'stdout' | 'stderr') => {
           outputBytes += chunk.byteLength
-          if (outputBytes > maxOutput) { outputExceeded = true; child.kill('SIGKILL'); return }
+          if (outputBytes > maxOutput) { outputExceeded = true; child.kill(); return }
           if (stream === 'stdout') stdoutChunks.push(chunk)
           else stderrChunks.push(chunk)
         }

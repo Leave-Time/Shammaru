@@ -22,7 +22,8 @@ export function ProblemWorkspace({ problem, update, dark, section, setSection, n
   const testCount = problem.tests?.length ?? 0
   function updateResource(changes:Partial<CodeResource>){
     const next=resources.map(item=>item.id===resource.id?{...item,...changes}:item)
-    update({resources:next,code:next.find(item=>item.id==='main')?.content ?? problem.code})
+    const code = next.find(item=>item.id==='main')?.content ?? problem.code
+    update({resources:next,code,...(code !== problem.code ? { tests: problem.tests?.map(test => ({ ...test, lastStatus: undefined, lastTimeMs: undefined, lastError: undefined })) } : {})})
   }
   const text = problem.statements[locale] ?? ''
   return <>
