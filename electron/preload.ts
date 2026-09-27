@@ -42,6 +42,7 @@ contextBridge.exposeInMainWorld('projectFiles', {
   saveRecentProjects: (projects: import('../src/features/workspace/model').Project[]) => ipcRenderer.invoke('project:recent-save', projects) as Promise<boolean>,
   saveProject: (folder: string, project: import('../src/features/workspace/model').LocalProjectData) => ipcRenderer.invoke('project:save', folder, project) as Promise<boolean>,
   gitStatus: (folder: string) => ipcRenderer.invoke('project:git-status', folder) as Promise<{ branch: string; head: string; dirty: boolean; files: string[]; commits: { id: string; shortId: string; message: string; createdAt: string }[] }>,
+  gitDiff: (folder: string) => ipcRenderer.invoke('project:git-diff', folder) as Promise<string>,
   gitCommit: (folder: string, message: string) => ipcRenderer.invoke('project:git-commit', folder, message) as Promise<boolean>,
   exportSnapshot: (folder: string, target: string, snapshot: unknown) => ipcRenderer.invoke('project:export-snapshot', folder, target, snapshot) as Promise<{ path: string }>,
   detectTools: () => ipcRenderer.invoke('tools:detect') as Promise<{ id: string; label: string; available: boolean; version: string }[]>,

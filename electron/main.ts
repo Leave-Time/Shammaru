@@ -180,6 +180,12 @@ ipcMain.handle('project:git-status', async (_event, folder: unknown) => {
   return { branch: branch || 'main', head, dirty: Boolean(status), files: status ? status.split('\n').filter(Boolean) : [], commits: history ? history.split('\n').map(line => { const [id, shortId, message, createdAt] = line.split('\x1f'); return { id, shortId, message, createdAt } }) : [] }
 })
 
+ipcMain.handle('project:git-diff', async (_event, folder: unknown) => {
+  if (typeof folder !== 'string') throw new Error('项目路径无效。')
+  const canonicalFolder = await fs.realpath(folder)
+  return runGit(canonicalFolder, ['diff', '--no-ext-diff', '--unified=3']).then(diff => diff.slice(0, 2 * 1024 * 1024))
+})
+
 ipcMain.handle('project:git-commit', async (_event, folder: unknown, message: unknown) => {
   if (typeof folder !== 'string' || typeof message !== 'string' || !message.trim()) throw new Error('提交说明不能为空。')
   const canonicalFolder = await fs.realpath(folder)

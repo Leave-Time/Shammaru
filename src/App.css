@@ -169,6 +169,7 @@ h2 { font-size: 15px; font-weight: 600; }
 .contest-block [data-slot=native-select-wrapper] { margin-top:14px; }
 .commit-box { padding:20px; border:1px solid var(--border); border-radius:8px; display:flex; flex-direction:column; gap:14px; }
 .commit-box button { align-self:flex-end; }
+.git-diff { max-height:360px; overflow:auto; margin-top:4px; padding:12px; border:1px solid var(--border); border-radius:6px; background:var(--muted); font-size:10px; line-height:1.6; white-space:pre-wrap; overflow-wrap:anywhere; }
 .history-row { display:flex; align-items:center; gap:15px; padding:18px 0; border-bottom:1px solid var(--border); }
 .history-row [data-slot=badge] { margin-left:auto; }
 .history-row p { font-size:11px; margin-top:5px; }
