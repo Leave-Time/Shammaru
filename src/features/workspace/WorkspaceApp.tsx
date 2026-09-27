@@ -47,6 +47,18 @@ export default function WorkspaceApp() {
     {label:`${problem.title} · 参考代码`,ok:Boolean(problem.code.trim())},
   ])
   const exportWarnings=exportChecks.filter(check=>!check.ok)
+  useEffect(()=>{
+    if(!window.projectFiles?.loadRecentProjects) return
+    void window.projectFiles.loadRecentProjects().then(recent=>{
+      if(!recent.length) return
+      setState(current=>({ ...current, projects: [...recent, ...current.projects.filter(project => !recent.some(item => item.path === project.path))] }))
+    }).catch(()=>undefined)
+  },[])
+  useEffect(()=>{
+    if(!window.projectFiles?.saveRecentProjects) return
+    const localProjects=state.projects.filter(item => /^(\/|[A-Za-z]:[\\/])/.test(item.path))
+    void window.projectFiles.saveRecentProjects(localProjects).catch(()=>undefined)
+  },[state.projects])
   useEffect(()=>{try{localStorage.setItem('shammaru-preview-v1',JSON.stringify(state));setSaveError(false)}catch{setSaveError(true)}},[state])
   useEffect(()=>{
     if(!localProjectPath)return

@@ -34,6 +34,8 @@ interface Window {
   projectFiles?: {
     openFolder: () => Promise<{ path: string; name: string; project: import('../src/features/workspace/model').LocalProjectData | null } | null>
     createFolder: (name: string) => Promise<{ path: string; name: string; project: import('../src/features/workspace/model').LocalProjectData } | null>
+    loadRecentProjects: () => Promise<import('../src/features/workspace/model').Project[]>
+    saveRecentProjects: (projects: import('../src/features/workspace/model').Project[]) => Promise<boolean>
     saveProject: (folder: string, project: import('../src/features/workspace/model').LocalProjectData) => Promise<boolean>
     gitStatus: (folder: string) => Promise<{ branch: string; head: string; dirty: boolean; files: string[]; commits: { id: string; shortId: string; message: string; createdAt: string }[] }>
     gitCommit: (folder: string, message: string) => Promise<boolean>

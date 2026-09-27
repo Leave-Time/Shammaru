@@ -4,7 +4,7 @@ import path from 'node:path'
 import { promises as fs } from 'node:fs'
 import { execFile, spawn } from 'node:child_process'
 import { promisify } from 'node:util'
-import type { LocalProjectData } from '../src/features/workspace/model'
+import type { LocalProjectData, Project } from '../src/features/workspace/model'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 
@@ -30,6 +30,7 @@ let win: BrowserWindow | null
 const authorizedProjectFolders = new Set<string>()
 const projectWrites = new Map<string, Promise<void>>()
 const projectDataPath = (folder: string) => path.join(folder, '.shammaru', 'project.json')
+const recentProjectsPath = () => path.join(app.getPath('userData'), 'recent-projects.json')
 const execFileAsync = promisify(execFile)
 
 function isLocalProjectData(value: unknown): value is LocalProjectData {
@@ -44,6 +45,12 @@ function isLocalProjectData(value: unknown): value is LocalProjectData {
     (data.problems as unknown[]).every(item => Array.isArray((item as Record<string, unknown>).tags) && typeof (item as Record<string, unknown>).statements === 'object') &&
     records(data.contests, ['id', 'project', 'name']) && records(data.commits, ['id', 'project', 'message', 'createdAt']) &&
     records(data.exports, ['id', 'project', 'target', 'createdAt'])
+}
+
+function isProject(value: unknown): value is Project {
+  if (!value || typeof value !== 'object') return false
+  const project = value as Partial<Project>
+  return typeof project.id === 'string' && typeof project.name === 'string' && typeof project.path === 'string' && path.isAbsolute(project.path)
 }
 
 async function runGit(folder: string, args: string[]) {
@@ -137,6 +144,30 @@ ipcMain.handle('project:create-folder', async (_event, name: unknown) => {
   authorizedProjectFolders.add(folder)
   await execFileAsync('git', ['init', '--quiet', folder]).catch(() => undefined)
   return { path: folder, name: name.trim(), project }
+})
+
+ipcMain.handle('project:recent-load', async () => {
+  try {
+    const parsed: unknown = JSON.parse(await fs.readFile(recentProjectsPath(), 'utf8'))
+    return Array.isArray(parsed) ? parsed.filter(isProject).slice(0, 30) : []
+  } catch {
+    return []
+  }
+})
+
+ipcMain.handle('project:recent-save', async (_event, projects: unknown) => {
+  if (!Array.isArray(projects) || projects.some(item => !isProject(item))) throw new Error('最近项目索引格式无效。')
+  const directory = path.dirname(recentProjectsPath())
+  await fs.mkdir(directory, { recursive: true })
+  const temporary = path.join(directory, `.recent-projects-${process.pid}-${Date.now()}.tmp`)
+  try {
+    await fs.writeFile(temporary, `${JSON.stringify(projects.slice(0, 30), null, 2)}\n`, { encoding: 'utf8', flag: 'wx' })
+    await fs.rename(temporary, recentProjectsPath())
+  } catch (error) {
+    await fs.rm(temporary, { force: true }).catch(() => undefined)
+    throw error
+  }
+  return true
 })
 
 ipcMain.handle('project:git-status', async (_event, folder: unknown) => {
