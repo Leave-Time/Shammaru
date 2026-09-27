@@ -157,6 +157,18 @@ ipcMain.handle('project:git-commit', async (_event, folder: unknown, message: un
   return true
 })
 
+ipcMain.handle('project:export-snapshot', async (_event, folder: unknown, target: unknown, snapshot: unknown) => {
+  if (typeof folder !== 'string' || typeof target !== 'string' || !snapshot || typeof snapshot !== 'object') throw new Error('导出数据无效。')
+  const canonicalFolder = await fs.realpath(folder)
+  if (!authorizedProjectFolders.has(canonicalFolder)) throw new Error('请先打开并授权此项目。')
+  const safeTarget = target.replace(/[^A-Za-z0-9._-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 48) || 'export'
+  const directory = path.join(canonicalFolder, '.shammaru', 'exports')
+  await fs.mkdir(directory, { recursive: true })
+  const file = path.join(directory, `${new Date().toISOString().replace(/[:.]/g, '-')}-${safeTarget}.json`)
+  await fs.writeFile(file, `${JSON.stringify(snapshot, null, 2)}\n`, { encoding: 'utf8', flag: 'wx' })
+  return { path: file }
+})
+
 ipcMain.handle('project:save', async (_event, folder: unknown, value: unknown) => {
   if (typeof folder !== 'string') throw new Error('项目路径无效。')
   const canonicalFolder = await fs.realpath(folder)
