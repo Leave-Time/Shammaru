@@ -2,6 +2,8 @@ import { app, BrowserWindow, dialog, ipcMain } from 'electron'
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
 import { promises as fs } from 'node:fs'
+import { execFile } from 'node:child_process'
+import { promisify } from 'node:util'
 import type { LocalProjectData } from '../src/features/workspace/model'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
@@ -28,6 +30,7 @@ let win: BrowserWindow | null
 const authorizedProjectFolders = new Set<string>()
 const projectWrites = new Map<string, Promise<void>>()
 const projectDataPath = (folder: string) => path.join(folder, '.shammaru', 'project.json')
+const execFileAsync = promisify(execFile)
 
 function isLocalProjectData(value: unknown): value is LocalProjectData {
   if (!value || typeof value !== 'object') return false
@@ -41,6 +44,14 @@ function isLocalProjectData(value: unknown): value is LocalProjectData {
     (data.problems as unknown[]).every(item => Array.isArray((item as Record<string, unknown>).tags) && typeof (item as Record<string, unknown>).statements === 'object') &&
     records(data.contests, ['id', 'project', 'name']) && records(data.commits, ['id', 'project', 'message', 'createdAt']) &&
     records(data.exports, ['id', 'project', 'target', 'createdAt'])
+}
+
+async function runGit(folder: string, args: string[]) {
+  if (!authorizedProjectFolders.has(folder)) throw new Error('请先打开并授权此项目。')
+  try { return (await execFileAsync('git', ['-C', folder, ...args], { maxBuffer: 2 * 1024 * 1024 })).stdout.trim() } catch (error) {
+    const message = error && typeof error === 'object' && 'stderr' in error ? String((error as { stderr?: unknown }).stderr || '') : ''
+    throw new Error(message.trim() || 'Git 操作失败。')
+  }
 }
 
 function createWindow() {
@@ -124,7 +135,26 @@ ipcMain.handle('project:create-folder', async (_event, name: unknown) => {
     exports: [],
   }
   authorizedProjectFolders.add(folder)
+  await execFileAsync('git', ['init', '--quiet', folder]).catch(() => undefined)
   return { path: folder, name: name.trim(), project }
+})
+
+ipcMain.handle('project:git-status', async (_event, folder: unknown) => {
+  if (typeof folder !== 'string') throw new Error('项目路径无效。')
+  const canonicalFolder = await fs.realpath(folder)
+  const branch = await runGit(canonicalFolder, ['branch', '--show-current']).catch(() => '')
+  const status = await runGit(canonicalFolder, ['status', '--porcelain=v1']).catch(() => '')
+  const head = await runGit(canonicalFolder, ['rev-parse', '--short', 'HEAD']).catch(() => '')
+  const history = await runGit(canonicalFolder, ['log', '--pretty=format:%H%x1f%h%x1f%s%x1f%aI', '-20']).catch(() => '')
+  return { branch: branch || 'main', head, dirty: Boolean(status), files: status ? status.split('\n').filter(Boolean) : [], commits: history ? history.split('\n').map(line => { const [id, shortId, message, createdAt] = line.split('\x1f'); return { id, shortId, message, createdAt } }) : [] }
+})
+
+ipcMain.handle('project:git-commit', async (_event, folder: unknown, message: unknown) => {
+  if (typeof folder !== 'string' || typeof message !== 'string' || !message.trim()) throw new Error('提交说明不能为空。')
+  const canonicalFolder = await fs.realpath(folder)
+  await runGit(canonicalFolder, ['add', '-A'])
+  await runGit(canonicalFolder, ['commit', '-m', message.trim()])
+  return true
 })
 
 ipcMain.handle('project:save', async (_event, folder: unknown, value: unknown) => {

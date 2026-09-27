@@ -39,4 +39,6 @@ contextBridge.exposeInMainWorld('projectFiles', {
   openFolder: () => ipcRenderer.invoke('project:open-folder') as Promise<{ path: string; name: string; project: import('../src/features/workspace/model').LocalProjectData | null } | null>,
   createFolder: (name: string) => ipcRenderer.invoke('project:create-folder', name) as Promise<{ path: string; name: string; project: import('../src/features/workspace/model').LocalProjectData } | null>,
   saveProject: (folder: string, project: import('../src/features/workspace/model').LocalProjectData) => ipcRenderer.invoke('project:save', folder, project) as Promise<boolean>,
+  gitStatus: (folder: string) => ipcRenderer.invoke('project:git-status', folder) as Promise<{ branch: string; head: string; dirty: boolean; files: string[]; commits: { id: string; shortId: string; message: string; createdAt: string }[] }>,
+  gitCommit: (folder: string, message: string) => ipcRenderer.invoke('project:git-commit', folder, message) as Promise<boolean>,
 })
