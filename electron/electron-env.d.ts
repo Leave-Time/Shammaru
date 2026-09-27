@@ -38,5 +38,6 @@ interface Window {
     gitStatus: (folder: string) => Promise<{ branch: string; head: string; dirty: boolean; files: string[]; commits: { id: string; shortId: string; message: string; createdAt: string }[] }>
     gitCommit: (folder: string, message: string) => Promise<boolean>
     exportSnapshot: (folder: string, target: string, snapshot: unknown) => Promise<{ path: string }>
+    detectTools: () => Promise<{ id: string; label: string; available: boolean; version: string }[]>
   }
 }

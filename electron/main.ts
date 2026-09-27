@@ -169,6 +169,23 @@ ipcMain.handle('project:export-snapshot', async (_event, folder: unknown, target
   return { path: file }
 })
 
+ipcMain.handle('tools:detect', async () => {
+  const candidates = [
+    { id: 'cpp', label: 'C++', command: 'g++', args: ['--version'] },
+    { id: 'java', label: 'Java', command: 'java', args: ['-version'] },
+    { id: 'python', label: 'Python', command: process.platform === 'win32' ? 'python' : 'python3', args: ['--version'] },
+    { id: 'docker', label: 'Docker', command: 'docker', args: ['--version'] },
+  ]
+  return Promise.all(candidates.map(async tool => {
+    try {
+      const result = await execFileAsync(tool.command, tool.args, { timeout: 4000 })
+      return { id: tool.id, label: tool.label, available: true, version: (result.stdout || result.stderr).split('\n')[0].trim() }
+    } catch {
+      return { id: tool.id, label: tool.label, available: false, version: '' }
+    }
+  }))
+})
+
 ipcMain.handle('project:save', async (_event, folder: unknown, value: unknown) => {
   if (typeof folder !== 'string') throw new Error('项目路径无效。')
   const canonicalFolder = await fs.realpath(folder)

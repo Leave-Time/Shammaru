@@ -42,4 +42,5 @@ contextBridge.exposeInMainWorld('projectFiles', {
   gitStatus: (folder: string) => ipcRenderer.invoke('project:git-status', folder) as Promise<{ branch: string; head: string; dirty: boolean; files: string[]; commits: { id: string; shortId: string; message: string; createdAt: string }[] }>,
   gitCommit: (folder: string, message: string) => ipcRenderer.invoke('project:git-commit', folder, message) as Promise<boolean>,
   exportSnapshot: (folder: string, target: string, snapshot: unknown) => ipcRenderer.invoke('project:export-snapshot', folder, target, snapshot) as Promise<{ path: string }>,
+  detectTools: () => ipcRenderer.invoke('tools:detect') as Promise<{ id: string; label: string; available: boolean; version: string }[]>,
 })
