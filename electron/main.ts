@@ -219,6 +219,36 @@ ipcMain.handle('model:test-connection', async (_event, endpoint: unknown, model:
   }
 })
 
+ipcMain.handle('agent:ask', async (_event, endpoint: unknown, model: unknown, prompt: unknown, context: unknown) => {
+  if (typeof endpoint !== 'string' || typeof model !== 'string' || typeof prompt !== 'string' || !prompt.trim() || !context || typeof context !== 'object') throw new Error('Agent 请求参数不完整。')
+  if (!safeStorage.isEncryptionAvailable()) throw new Error('系统安全存储不可用，无法读取凭据。')
+  let encoded = ''
+  try {
+    const parsed: unknown = JSON.parse(await fs.readFile(credentialsPath(), 'utf8'))
+    encoded = parsed && typeof parsed === 'object' && typeof (parsed as { apiKey?: unknown }).apiKey === 'string' ? (parsed as { apiKey: string }).apiKey : ''
+  } catch { /* Missing credentials are reported below. */ }
+  if (!encoded) throw new Error('请先在工作区设置中保存模型 API Key。')
+  const apiKey = safeStorage.decryptString(Buffer.from(encoded, 'base64'))
+  const controller = new AbortController()
+  const timeout = setTimeout(() => controller.abort(), 60000)
+  const system = '你是 Shammaru 出题助手。请帮助出题者完善算法题，严谨指出风险。只能提出建议，不要声称已执行命令或写入文件。若建议修改中文题面，请在 JSON 中返回 proposedStatement；否则返回 null。只返回 JSON：{"message":"给出分析和建议","proposedStatement":"完整的新题面或 null"}。'
+  try {
+    const response = await fetch(`${endpoint.replace(/\/$/, '')}/chat/completions`, { method: 'POST', headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ model: model.trim(), temperature: 0.2, response_format: { type: 'json_object' }, messages: [{ role: 'system', content: system }, { role: 'user', content: `当前题目上下文：\n${JSON.stringify(context)}\n\n出题者任务：\n${prompt.trim()}` }] }), signal: controller.signal })
+    if (!response.ok) throw new Error(`模型服务返回 HTTP ${response.status}。`)
+    const payload: unknown = await response.json()
+    const content = payload && typeof payload === 'object' && Array.isArray((payload as { choices?: unknown }).choices) ? (payload as { choices: { message?: { content?: unknown } }[] }).choices[0]?.message?.content : undefined
+    if (typeof content !== 'string' || !content.trim()) throw new Error('模型服务未返回有效内容。')
+    let parsed: { message?: unknown; proposedStatement?: unknown }
+    try { parsed = JSON.parse(content) as { message?: unknown; proposedStatement?: unknown } } catch { parsed = { message: content } }
+    return { message: typeof parsed.message === 'string' ? parsed.message : content, proposedStatement: typeof parsed.proposedStatement === 'string' && parsed.proposedStatement.trim() ? parsed.proposedStatement : null }
+  } catch (error) {
+    if (error instanceof Error && error.name === 'AbortError') throw new Error('Agent 请求超时，请稍后重试。')
+    throw error instanceof Error ? error : new Error('Agent 请求失败。')
+  } finally {
+    clearTimeout(timeout)
+  }
+})
+
 ipcMain.handle('project:git-status', async (_event, folder: unknown) => {
   if (typeof folder !== 'string') throw new Error('项目路径无效。')
   const canonicalFolder = await fs.realpath(folder)

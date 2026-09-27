@@ -39,6 +39,7 @@ interface Window {
     credentialsStatus: () => Promise<boolean>
     saveCredentials: (apiKey: string) => Promise<boolean>
     testModelConnection: (endpoint: string, model: string) => Promise<{ ok: boolean; message: string }>
+    askAgent: (endpoint: string, model: string, prompt: string, context: unknown) => Promise<{ message: string; proposedStatement: string | null }>
     saveProject: (folder: string, project: import('../src/features/workspace/model').LocalProjectData) => Promise<boolean>
     gitStatus: (folder: string) => Promise<{ branch: string; head: string; dirty: boolean; files: string[]; commits: { id: string; shortId: string; message: string; createdAt: string }[] }>
     gitDiff: (folder: string) => Promise<string>

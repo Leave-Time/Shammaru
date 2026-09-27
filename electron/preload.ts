@@ -43,6 +43,7 @@ contextBridge.exposeInMainWorld('projectFiles', {
   credentialsStatus: () => ipcRenderer.invoke('credentials:status') as Promise<boolean>,
   saveCredentials: (apiKey: string) => ipcRenderer.invoke('credentials:save', apiKey) as Promise<boolean>,
   testModelConnection: (endpoint: string, model: string) => ipcRenderer.invoke('model:test-connection', endpoint, model) as Promise<{ ok: boolean; message: string }>,
+  askAgent: (endpoint: string, model: string, prompt: string, context: unknown) => ipcRenderer.invoke('agent:ask', endpoint, model, prompt, context) as Promise<{ message: string; proposedStatement: string | null }>,
   saveProject: (folder: string, project: import('../src/features/workspace/model').LocalProjectData) => ipcRenderer.invoke('project:save', folder, project) as Promise<boolean>,
   gitStatus: (folder: string) => ipcRenderer.invoke('project:git-status', folder) as Promise<{ branch: string; head: string; dirty: boolean; files: string[]; commits: { id: string; shortId: string; message: string; createdAt: string }[] }>,
   gitDiff: (folder: string) => ipcRenderer.invoke('project:git-diff', folder) as Promise<string>,

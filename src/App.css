@@ -111,6 +111,9 @@ h2 { font-size: 15px; font-weight: 600; }
 .agent-disclaimer { margin-top:16px; font-size:10px; color:var(--muted-foreground); line-height:1.8; }
 .agent-composer { margin:12px 14px 0; padding:10px; border:1px solid var(--border); border-radius:10px; box-shadow:0 2px 6px #00000005; }
 .agent-composer textarea { border:0; box-shadow:none; resize:none; font-size:11px; min-height:65px; padding:3px; }
+.agent-proposal { margin-top:18px; padding:10px; border:1px solid var(--border); border-radius:7px; }
+.agent-proposal-head { display:flex; align-items:center; justify-content:space-between; margin-bottom:8px; font-size:11px; }
+.agent-proposal textarea { min-height:180px; resize:vertical; font-size:11px; line-height:1.6; }
 .agent-composer > div { display:flex; justify-content:space-between; align-items:center; margin-top:8px; font-size:10px; }
 .agent-composer small { color:var(--muted-foreground); }
 .agent-panel > footer { text-align:center; padding:10px 0 14px; font-size:9px; color:var(--muted-foreground); }
