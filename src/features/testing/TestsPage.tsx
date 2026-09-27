@@ -21,6 +21,8 @@ export function TestsPage({ problem, update, projectPath }: { problem: Problem; 
   const [confirmRun, setConfirmRun] = useState(false)
   const [running, setRunning] = useState(false)
   const tests = problem.tests ?? []
+  const reference = problem.resources?.find(resource => resource.role === '参考实现')
+  const language = reference?.language ?? 'C++'
   const [subtasks, setSubtasks] = useState<Subtask[]>(() => problem.subtasks ?? [{ id: crypto.randomUUID(), name: '基础测试', testIds: [], dependsOn: [] }])
   const [runResults, setRunResults] = useState<RunResult[]>(() => tests.flatMap(test => test.lastStatus ? [{ id: test.id, status: test.lastStatus, timeMs: test.lastTimeMs ?? 0, actual: '', ...(test.lastError ? { error: test.lastError } : {}) }] : []))
   const [runError, setRunError] = useState('')
@@ -56,7 +58,7 @@ export function TestsPage({ problem, update, projectPath }: { problem: Problem; 
     setRunError('')
     setRunResults([])
     try {
-      const nextResults = await window.projectFiles.runTests(projectPath, problem.code, tests, problem.time)
+      const nextResults = await window.projectFiles.runTests(projectPath, reference?.content ?? problem.code, tests, problem.time, language)
       setRunResults(nextResults)
       update({ tests: tests.map(test => {
         const result = nextResults.find(item => item.id === test.id)
@@ -122,7 +124,7 @@ export function TestsPage({ problem, update, projectPath }: { problem: Problem; 
     <div className="pagination"><span className="muted">{tests.length ? `${page * 20 + 1}–${Math.min((page + 1) * 20, tests.length)} / ${tests.length.toLocaleString()} 个测试点` : '暂无测试点'}</span><Button variant="outline" size="sm" disabled={page === 0} onClick={() => setPage(value => value - 1)}>上一页</Button><Button variant="outline" size="sm" disabled={(page + 1) * 20 >= tests.length} onClick={() => setPage(value => value + 1)}>下一页</Button></div>
     <div className="subtask-note"><Badge variant="outline">子任务</Badge><span>基础测试 → 边界验证 → 完整测试</span><p className="muted">前置子任务通过后依赖才满足。初版不包含分值或总分。</p></div>
     <Dialog open={confirmRun} onOpenChange={setConfirmRun}>
-      <DialogContent><DialogTitle>在本机运行参考程序？</DialogTitle><DialogDescription>Shammaru 将使用本机 g++ 编译并运行当前 C++ 参考程序，依次处理 {tests.length.toLocaleString()} 个测试点。程序会在你的账户权限下运行，可能访问本机文件或网络；请仅运行你信任的代码。每个测试点最长运行 {Math.min(10000, Math.max(250, problem.time * 2))} ms，超时后会终止进程。</DialogDescription><DialogFooter><Button variant="outline" onClick={() => setConfirmRun(false)}>取消</Button><Button onClick={() => void runTests()}><Play data-icon="inline-start" />确认并运行</Button></DialogFooter></DialogContent>
+      <DialogContent><DialogTitle>在本机运行参考程序？</DialogTitle><DialogDescription>Shammaru 将使用本机 {language} 工具链编译并运行当前参考程序，依次处理 {tests.length.toLocaleString()} 个测试点。程序会在你的账户权限下运行，可能访问本机文件或网络；请仅运行你信任的代码。每个测试点最长运行 {Math.min(10000, Math.max(250, problem.time * 2))} ms，超时后会终止进程。</DialogDescription><DialogFooter><Button variant="outline" onClick={() => setConfirmRun(false)}>取消</Button><Button onClick={() => void runTests()}><Play data-icon="inline-start" />确认并运行</Button></DialogFooter></DialogContent>
     </Dialog>
   </div>
 }

@@ -302,8 +302,8 @@ ipcMain.handle('tools:detect', async () => {
   }))
 })
 
-ipcMain.handle('project:run-tests', async (_event, folder: unknown, source: unknown, tests: unknown, timeLimit: unknown) => {
-  if (typeof folder !== 'string' || typeof source !== 'string' || !Array.isArray(tests) || tests.length === 0 || tests.length > 10000) {
+ipcMain.handle('project:run-tests', async (_event, folder: unknown, source: unknown, tests: unknown, timeLimit: unknown, language: unknown) => {
+  if (typeof folder !== 'string' || typeof source !== 'string' || !Array.isArray(tests) || tests.length === 0 || tests.length > 10000 || !['C++', 'Java', 'Python'].includes(String(language))) {
     throw new Error('测试运行参数无效。')
   }
   const canonicalFolder = await fs.realpath(folder)
@@ -314,12 +314,22 @@ ipcMain.handle('project:run-tests', async (_event, folder: unknown, source: unkn
   const requestedLimit = typeof timeLimit === 'number' && Number.isFinite(timeLimit) ? timeLimit : 2000
   const caseLimit = Math.max(250, Math.min(10000, requestedLimit * 2))
   const workDirectory = await fs.mkdtemp(path.join(app.getPath('temp'), 'shammaru-run-'))
-  const sourceFile = path.join(workDirectory, 'main.cpp')
+  const selectedLanguage = String(language) as 'C++' | 'Java' | 'Python'
+  const sourceFile = path.join(workDirectory, selectedLanguage === 'C++' ? 'main.cpp' : selectedLanguage === 'Java' ? 'Main.java' : 'main.py')
   const executable = path.join(workDirectory, process.platform === 'win32' ? 'solution.exe' : 'solution')
+  let command = executable
+  let commandArgs: string[] = []
   try {
     await fs.writeFile(sourceFile, source, { encoding: 'utf8', flag: 'wx' })
     try {
-      await execFileAsync('g++', ['-std=c++17', '-O2', '-pipe', sourceFile, '-o', executable], { cwd: workDirectory, timeout: 30000, maxBuffer: 1024 * 1024 })
+      if (selectedLanguage === 'C++') {
+        await execFileAsync('g++', ['-std=c++17', '-O2', '-pipe', sourceFile, '-o', executable], { cwd: workDirectory, timeout: 30000, maxBuffer: 1024 * 1024 })
+      } else if (selectedLanguage === 'Java') {
+        await execFileAsync('javac', ['-encoding', 'UTF-8', sourceFile], { cwd: workDirectory, timeout: 30000, maxBuffer: 1024 * 1024 })
+        command = process.platform === 'win32' ? 'java.exe' : 'java'; commandArgs = ['-cp', workDirectory, 'Main']
+      } else {
+        command = process.platform === 'win32' ? 'python' : 'python3'; commandArgs = [sourceFile]
+      }
     } catch (error) {
       const details = error && typeof error === 'object' && 'stderr' in error ? String((error as { stderr?: unknown }).stderr ?? '').trim() : ''
       throw new Error(details || 'C++ 编译失败，请检查参考程序和本机 g++ 工具链。')
@@ -328,7 +338,7 @@ ipcMain.handle('project:run-tests', async (_event, folder: unknown, source: unkn
     for (const test of tests as { id: string; input: string; expected: string }[]) {
       const result = await new Promise<{ status: 'passed' | 'wrong-answer' | 'runtime-error' | 'time-limit'; timeMs: number; actual: string; error?: string }>(resolve => {
         const started = performance.now()
-        const child = spawn(executable, [], { cwd: workDirectory, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true })
+        const child = spawn(command, commandArgs, { cwd: workDirectory, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true })
         const stdoutChunks: Buffer[] = []
         const stderrChunks: Buffer[] = []
         let outputBytes = 0
