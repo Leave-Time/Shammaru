@@ -140,6 +140,9 @@ h2 { font-size: 15px; font-weight: 600; }
 .test-summary span { font-size:11px; color:var(--muted-foreground); }
 .result { display:flex; gap:6px; align-items:center; font-size:11px; white-space:nowrap; }
 .result svg { width:13px; height:13px; }
+.test-result-detail { margin-top:6px; font-size:10px; }
+.test-result-detail summary { color:var(--muted-foreground); cursor:pointer; }
+.test-result-detail pre { max-width:320px; max-height:180px; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; margin-top:6px; padding:8px; background:var(--muted); border-radius:4px; }
 .passed { color:var(--success); }
 .failed { color:var(--destructive); }
 .pagination { display:flex; gap:8px; align-items:center; margin-top:17px; font-size:11px; }

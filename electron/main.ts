@@ -2,7 +2,7 @@ import { app, BrowserWindow, dialog, ipcMain } from 'electron'
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
 import { promises as fs } from 'node:fs'
-import { execFile } from 'node:child_process'
+import { execFile, spawn } from 'node:child_process'
 import { promisify } from 'node:util'
 import type { LocalProjectData } from '../src/features/workspace/model'
 
@@ -184,6 +184,73 @@ ipcMain.handle('tools:detect', async () => {
       return { id: tool.id, label: tool.label, available: false, version: '' }
     }
   }))
+})
+
+ipcMain.handle('project:run-tests', async (_event, folder: unknown, source: unknown, tests: unknown, timeLimit: unknown) => {
+  if (typeof folder !== 'string' || typeof source !== 'string' || !Array.isArray(tests) || tests.length === 0 || tests.length > 10000) {
+    throw new Error('测试运行参数无效。')
+  }
+  const canonicalFolder = await fs.realpath(folder)
+  if (!authorizedProjectFolders.has(canonicalFolder)) throw new Error('请先通过系统目录选择器打开并授权此项目。')
+  if (!source.trim() || Buffer.byteLength(source) > 2 * 1024 * 1024 || tests.some(test => !test || typeof test !== 'object' || typeof test.input !== 'string' || typeof test.expected !== 'string' || typeof test.id !== 'string' || Buffer.byteLength(test.input) > 4 * 1024 * 1024 || Buffer.byteLength(test.expected) > 4 * 1024 * 1024) || (tests as { input: string; expected: string }[]).reduce((total, test) => total + Buffer.byteLength(test.input) + Buffer.byteLength(test.expected), 0) > 64 * 1024 * 1024) {
+    throw new Error('参考程序或测试数据格式无效。')
+  }
+  const requestedLimit = typeof timeLimit === 'number' && Number.isFinite(timeLimit) ? timeLimit : 2000
+  const caseLimit = Math.max(250, Math.min(10000, requestedLimit * 2))
+  const workDirectory = await fs.mkdtemp(path.join(app.getPath('temp'), 'shammaru-run-'))
+  const sourceFile = path.join(workDirectory, 'main.cpp')
+  const executable = path.join(workDirectory, process.platform === 'win32' ? 'solution.exe' : 'solution')
+  try {
+    await fs.writeFile(sourceFile, source, { encoding: 'utf8', flag: 'wx' })
+    try {
+      await execFileAsync('g++', ['-std=c++17', '-O2', '-pipe', sourceFile, '-o', executable], { cwd: workDirectory, timeout: 30000, maxBuffer: 1024 * 1024 })
+    } catch (error) {
+      const details = error && typeof error === 'object' && 'stderr' in error ? String((error as { stderr?: unknown }).stderr ?? '').trim() : ''
+      throw new Error(details || 'C++ 编译失败，请检查参考程序和本机 g++ 工具链。')
+    }
+    const results: { id: string; status: 'passed' | 'wrong-answer' | 'runtime-error' | 'time-limit'; timeMs: number; actual: string; error?: string }[] = []
+    for (const test of tests as { id: string; input: string; expected: string }[]) {
+      const result = await new Promise<{ status: 'passed' | 'wrong-answer' | 'runtime-error' | 'time-limit'; timeMs: number; actual: string; error?: string }>(resolve => {
+        const started = performance.now()
+        const child = spawn(executable, [], { cwd: workDirectory, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true })
+        const stdoutChunks: Buffer[] = []
+        const stderrChunks: Buffer[] = []
+        let outputBytes = 0
+        let timedOut = false
+        let outputExceeded = false
+        const maxOutput = 4 * 1024 * 1024
+        const timeout = setTimeout(() => { timedOut = true; child.kill('SIGKILL') }, caseLimit)
+        const collect = (chunk: Buffer, stream: 'stdout' | 'stderr') => {
+          outputBytes += chunk.byteLength
+          if (outputBytes > maxOutput) { outputExceeded = true; child.kill('SIGKILL'); return }
+          if (stream === 'stdout') stdoutChunks.push(chunk)
+          else stderrChunks.push(chunk)
+        }
+        child.stdout.on('data', (chunk: Buffer) => { collect(chunk, 'stdout') })
+        child.stderr.on('data', (chunk: Buffer) => { collect(chunk, 'stderr') })
+        child.on('error', error => { clearTimeout(timeout); resolve({ status: 'runtime-error', timeMs: Math.round(performance.now() - started), actual: Buffer.concat(stdoutChunks).toString('utf8'), error: error.message }) })
+        child.on('close', code => {
+          clearTimeout(timeout)
+          const timeMs = Math.round(performance.now() - started)
+          const stdout = Buffer.concat(stdoutChunks).toString('utf8')
+          const stderr = Buffer.concat(stderrChunks).toString('utf8')
+          if (timedOut) resolve({ status: 'time-limit', timeMs, actual: stdout, error: `运行超过 ${caseLimit} ms。` })
+          else if (outputExceeded) resolve({ status: 'runtime-error', timeMs, actual: stdout, error: '程序输出超过 4 MiB，已停止运行。' })
+          else if (code !== 0) resolve({ status: 'runtime-error', timeMs, actual: stdout, error: stderr.trim() || `程序以状态码 ${code ?? '未知'} 退出。` })
+          else {
+            const normalize = (value: string) => value.replace(/\r\n/g, '\n').split('\n').map(line => line.trimEnd()).join('\n').trimEnd()
+            resolve({ status: normalize(stdout) === normalize(test.expected) ? 'passed' : 'wrong-answer', timeMs, actual: stdout })
+          }
+        })
+        child.stdin.on('error', () => undefined)
+        child.stdin.end(test.input)
+      })
+      results.push({ id: test.id, ...result })
+    }
+    return results
+  } finally {
+    await fs.rm(workDirectory, { recursive: true, force: true }).catch(() => undefined)
+  }
 })
 
 ipcMain.handle('project:save', async (_event, folder: unknown, value: unknown) => {
