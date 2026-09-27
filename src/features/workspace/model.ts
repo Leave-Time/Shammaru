@@ -5,8 +5,9 @@ export type Format = 'Markdown' | 'LaTeX' | 'Typst' | '富文本'
 export interface Problem {
   id: string; project: string; title: string; slug: string; kind: Kind; tags: string[]
   time: number; memory: number; format: Format; statements: Record<string, string>
-  code: string; sampleIn: string; sampleOut: string; count: number; tests?: TestCase[]; resources?: CodeResource[]
+  code: string; sampleIn: string; sampleOut: string; count: number; tests?: TestCase[]; resources?: CodeResource[]; subtasks?: Subtask[]
 }
+export interface Subtask { id: string; name: string; testIds: string[]; dependsOn: string[] }
 export interface TestCase {
   id: string; group: string; source: '手写数据' | '生成器'; input: string; expected: string
   lastStatus?: 'passed' | 'wrong-answer' | 'runtime-error' | 'time-limit'; lastTimeMs?: number; lastError?: string
@@ -32,4 +33,18 @@ export const initialState: DemoState = {
 export function loadDemo(): DemoState {
   try { const data = JSON.parse(localStorage.getItem('shammaru-preview-v1') || 'null'); if (data?.version === 1 && Array.isArray(data.problems) && data.projects?.length && Array.isArray(data.contests)) return data } catch { /* Corrupt preview data falls back to the demo. */ }
   return structuredClone(initialState)
+}
+
+export function findSubtaskDependencyCycle(subtasks: Subtask[]): string[] {
+  const byId = new Map(subtasks.map(subtask => [subtask.id, subtask]))
+  const visiting = new Set<string>(); const visited = new Set<string>(); const stack: string[] = []
+  function visit(id: string): string[] {
+    if (visiting.has(id)) return [...stack.slice(stack.indexOf(id)), id]
+    if (visited.has(id)) return []
+    visiting.add(id); stack.push(id)
+    for (const dependency of byId.get(id)?.dependsOn ?? []) { const cycle = visit(dependency); if (cycle.length) return cycle }
+    stack.pop(); visiting.delete(id); visited.add(id); return []
+  }
+  for (const subtask of subtasks) { const cycle = visit(subtask.id); if (cycle.length) return cycle }
+  return []
 }

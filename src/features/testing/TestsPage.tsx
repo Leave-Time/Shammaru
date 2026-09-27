@@ -7,7 +7,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { Table, TableHeader, TableRow, TableHead, TableBody, TableCell } from '@/components/ui/table'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogTitle } from '@/components/ui/dialog'
-import type { Problem, TestCase } from '../workspace/model'
+import { findSubtaskDependencyCycle, type Problem, type Subtask, type TestCase } from '../workspace/model'
 
 type RunResult = { id: string; status: 'passed' | 'wrong-answer' | 'runtime-error' | 'time-limit'; timeMs: number; actual: string; error?: string }
 
@@ -21,6 +21,7 @@ export function TestsPage({ problem, update, projectPath }: { problem: Problem; 
   const [confirmRun, setConfirmRun] = useState(false)
   const [running, setRunning] = useState(false)
   const tests = problem.tests ?? []
+  const [subtasks, setSubtasks] = useState<Subtask[]>(() => problem.subtasks ?? [{ id: crypto.randomUUID(), name: '基础测试', testIds: [], dependsOn: [] }])
   const [runResults, setRunResults] = useState<RunResult[]>(() => tests.flatMap(test => test.lastStatus ? [{ id: test.id, status: test.lastStatus, timeMs: test.lastTimeMs ?? 0, actual: '', ...(test.lastError ? { error: test.lastError } : {}) }] : []))
   const [runError, setRunError] = useState('')
   const groups = Array.from(new Set(['基础数据', '边界条件', '随机数据', ...tests.map(test => test.group)]))
@@ -29,6 +30,7 @@ export function TestsPage({ problem, update, projectPath }: { problem: Problem; 
   const passed = runResults.filter(result => result.status === 'passed').length
   const failed = runResults.filter(result => result.status !== 'passed').length
   const canRun = Boolean(problem.kind === '传统题' && projectPath && window.projectFiles?.runTests && problem.code.trim() && tests.length > 0 && !running)
+  const dependencyCycle = findSubtaskDependencyCycle(subtasks)
 
   function addTest() {
     if (!input.trim()) return
@@ -44,6 +46,8 @@ export function TestsPage({ problem, update, projectPath }: { problem: Problem; 
     update({ tests: next, count: next.length })
     setRunResults(results => results.filter(result => result.id !== id))
   }
+
+  function updateSubtasks(next: Subtask[]) { setSubtasks(next); update({ subtasks: next }) }
 
   async function runTests() {
     if (!projectPath || !window.projectFiles?.runTests) return
@@ -96,6 +100,7 @@ export function TestsPage({ problem, update, projectPath }: { problem: Problem; 
       <div className="test-editor-actions"><span className="muted">生成器测试点可先录入数据，生成器执行配置稍后补充。</span><Button disabled={!input.trim()} onClick={addTest}><Plus data-icon="inline-start" />添加测试点</Button></div>
     </section>}
     <div className="test-summary"><div><strong>{tests.length.toLocaleString()}</strong><span>测试点</span></div><div><strong>{runResults.length ? passed.toLocaleString() : '—'}</strong><span>通过</span></div><div><strong>{runResults.length ? failed.toLocaleString() : '—'}</strong><span>未通过</span></div><div><strong>{groups.filter(item => tests.some(test => test.group === item)).length}</strong><span>已使用测试组</span></div></div>
+    <section className="subtask-panel"><div className="subtask-panel-head"><div><h3>子任务与依赖</h3><p className="muted">只用于组织测试组和前置关系，不设置分值。</p></div><Button size="sm" variant="outline" onClick={() => updateSubtasks([...subtasks, { id: crypto.randomUUID(), name: `子任务 ${subtasks.length + 1}`, testIds: [], dependsOn: subtasks.length ? [subtasks[subtasks.length - 1].id] : [] }])}><Plus data-icon="inline-start" />添加子任务</Button></div>{dependencyCycle.length > 0 && <p className="field-help" role="alert">检测到依赖环：{dependencyCycle.join(' → ')}。请修改依赖关系后再保存。</p>}{subtasks.map((subtask, index) => <div className="subtask-row" key={subtask.id}><Input aria-label={`子任务 ${index + 1} 名称`} value={subtask.name} onChange={event => updateSubtasks(subtasks.map(item => item.id === subtask.id ? { ...item, name: event.target.value } : item))} /><NativeSelect aria-label={`${subtask.name}前置子任务`} value={subtask.dependsOn[0] ?? 'none'} onChange={event => updateSubtasks(subtasks.map(item => item.id === subtask.id ? { ...item, dependsOn: event.target.value === 'none' ? [] : [event.target.value] } : item))}><NativeSelectOption value="none">无前置子任务</NativeSelectOption>{subtasks.filter(item => item.id !== subtask.id).map(item => <NativeSelectOption key={item.id} value={item.id}>{item.name}</NativeSelectOption>)}</NativeSelect><Button size="icon-sm" variant="ghost" aria-label={`删除${subtask.name}`} disabled={subtasks.length <= 1} onClick={() => updateSubtasks(subtasks.filter(item => item.id !== subtask.id).map(item => ({ ...item, dependsOn: item.dependsOn.filter(id => id !== subtask.id) })))}><Trash2 /></Button></div>)}</section>
     <Table>
       <TableHeader><TableRow><TableHead>测试点</TableHead><TableHead>分组</TableHead><TableHead>来源</TableHead><TableHead>结果</TableHead><TableHead>耗时</TableHead><TableHead>操作</TableHead></TableRow></TableHeader>
       <TableBody>{rows.map(({ index, test }) => {
