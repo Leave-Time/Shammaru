@@ -2,6 +2,7 @@ import { app, BrowserWindow, dialog, ipcMain } from 'electron'
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
 import { promises as fs } from 'node:fs'
+import type { LocalProjectData } from '../src/features/workspace/model'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 
@@ -24,6 +25,23 @@ export const RENDERER_DIST = path.join(process.env.APP_ROOT, 'dist')
 process.env.VITE_PUBLIC = VITE_DEV_SERVER_URL ? path.join(process.env.APP_ROOT, 'public') : RENDERER_DIST
 
 let win: BrowserWindow | null
+const authorizedProjectFolders = new Set<string>()
+const projectWrites = new Map<string, Promise<void>>()
+const projectDataPath = (folder: string) => path.join(folder, '.shammaru', 'project.json')
+
+function isLocalProjectData(value: unknown): value is LocalProjectData {
+  if (!value || typeof value !== 'object') return false
+  const data = value as Partial<LocalProjectData>
+  const project = data.project
+  const records = (items: unknown, keys: string[]) => Array.isArray(items) && items.every(item =>
+    !!item && typeof item === 'object' && keys.every(key => typeof (item as Record<string, unknown>)[key] === 'string'))
+  return data.schemaVersion === 1 && !!project && typeof project.id === 'string' &&
+    typeof project.name === 'string' && typeof project.path === 'string' &&
+    records(data.problems, ['id', 'project', 'title', 'slug', 'kind', 'format', 'code', 'sampleIn', 'sampleOut']) &&
+    (data.problems as unknown[]).every(item => Array.isArray((item as Record<string, unknown>).tags) && typeof (item as Record<string, unknown>).statements === 'object') &&
+    records(data.contests, ['id', 'project', 'name']) && records(data.commits, ['id', 'project', 'message', 'createdAt']) &&
+    records(data.exports, ['id', 'project', 'target', 'createdAt'])
+}
 
 function createWindow() {
   win = new BrowserWindow({
@@ -64,9 +82,46 @@ ipcMain.handle('project:open-folder', async () => {
   if (!win) return null
   const result = await dialog.showOpenDialog(win, { properties: ['openDirectory'] })
   if (result.canceled || !result.filePaths[0]) return null
-  const folder = result.filePaths[0]
+  const folder = await fs.realpath(result.filePaths[0])
   const stat = await fs.stat(folder)
-  return { path: folder, name: path.basename(folder) || folder, isDirectory: stat.isDirectory() }
+  if (!stat.isDirectory()) throw new Error('选择的路径不是文件夹。')
+  authorizedProjectFolders.delete(folder)
+  let project: LocalProjectData | null = null
+  try {
+    const contents = await fs.readFile(projectDataPath(folder), 'utf8')
+    let parsed: unknown
+    try { parsed = JSON.parse(contents) } catch { throw new Error('项目文件格式损坏。文件未被修改，请先备份并修复 .shammaru/project.json。') }
+    if (!isLocalProjectData(parsed)) throw new Error('项目文件版本不受支持或内容不完整，文件未被修改。')
+    project = parsed
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
+  }
+  authorizedProjectFolders.add(folder)
+  return { path: folder, name: path.basename(folder) || folder, project }
+})
+
+ipcMain.handle('project:save', async (_event, folder: unknown, value: unknown) => {
+  if (typeof folder !== 'string') throw new Error('项目路径无效。')
+  const canonicalFolder = await fs.realpath(folder)
+  if (!authorizedProjectFolders.has(canonicalFolder)) throw new Error('请重新通过系统目录选择器授权此项目后再保存。')
+  if (!isLocalProjectData(value)) throw new Error('项目数据格式无效，未保存。')
+  const target = projectDataPath(canonicalFolder)
+  const directory = path.dirname(target)
+  await fs.mkdir(directory, { recursive: true })
+  const previous = projectWrites.get(canonicalFolder) ?? Promise.resolve()
+  const write = previous.catch(() => undefined).then(async () => {
+    const temporary = path.join(directory, `.project-${process.pid}-${Date.now()}-${Math.random().toString(16).slice(2)}.tmp`)
+    try {
+      await fs.writeFile(temporary, `${JSON.stringify(value, null, 2)}\n`, { encoding: 'utf8', flag: 'wx' })
+      await fs.rename(temporary, target)
+    } catch (error) {
+      await fs.rm(temporary, { force: true }).catch(() => undefined)
+      throw error
+    }
+  })
+  projectWrites.set(canonicalFolder, write)
+  try { await write } finally { if (projectWrites.get(canonicalFolder) === write) projectWrites.delete(canonicalFolder) }
+  return true
 })
 
 // Quit when all windows are closed, except on macOS. There, it's common

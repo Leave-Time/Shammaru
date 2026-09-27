@@ -1,4 +1,4 @@
-export type Page = string
+export type Page = 'problem' | 'library' | 'contests' | 'history' | 'settings' | 'guide' | 'home'
 export type Section = 'statement' | 'solutions' | 'tests' | 'metadata'
 export type Kind = '传统题' | '交互题' | '通信题' | '函数接口题' | '输出题'
 export type Format = 'Markdown' | 'LaTeX' | 'Typst' | '富文本'
@@ -16,6 +16,7 @@ export interface Contest { id: string; project: string; name: string; problems: 
 export interface CommitRecord { id: string; project: string; message: string; createdAt: string; problemCount: number; testCount: number }
 export interface ExportRecord { id: string; project: string; target: string; createdAt: string; verified: boolean; problemCount: number }
 export interface DemoState { version: 1; projects: Project[]; problems: Problem[]; contests: Contest[]; commits?: CommitRecord[]; exports?: ExportRecord[] }
+export interface LocalProjectData { schemaVersion: 1; project: Project; problems: Problem[]; contests: Contest[]; commits: CommitRecord[]; exports: ExportRecord[] }
 export const initialState: DemoState = {
   version: 1,
   projects: [{ id: 'autumn', name: '秋季训练赛 2026', path: '~/Contests/autumn-2026' }, { id: 'ideas', name: '灵感与题库', path: '~/Problems/ideas' }],

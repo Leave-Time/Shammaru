@@ -36,5 +36,6 @@ contextBridge.exposeInMainWorld('windowControls', {
 })
 
 contextBridge.exposeInMainWorld('projectFiles', {
-  openFolder: () => ipcRenderer.invoke('project:open-folder') as Promise<{ path: string; name: string; isDirectory: boolean } | null>,
+  openFolder: () => ipcRenderer.invoke('project:open-folder') as Promise<{ path: string; name: string; project: import('../src/features/workspace/model').LocalProjectData | null } | null>,
+  saveProject: (folder: string, project: import('../src/features/workspace/model').LocalProjectData) => ipcRenderer.invoke('project:save', folder, project) as Promise<boolean>,
 })

@@ -8,7 +8,7 @@ import { Field, FieldGroup, FieldLabel } from '@/components/ui/field'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Sidebar } from './Sidebar'
-import { loadDemo, type ExportRecord, type Page, type Section, type Kind, type Problem } from './model'
+import { loadDemo, type ExportRecord, type LocalProjectData, type Page, type Section, type Kind, type Problem } from './model'
 import { ProblemWorkspace } from '../editor/ProblemWorkspace'
 import { ProjectPages } from './ProjectPages'
 import { AgentPanel } from '../agent/AgentPanel'
@@ -17,8 +17,8 @@ export default function WorkspaceApp() {
   const [state,setState]=useState(loadDemo)
   const [project,setProject]=useState(state.projects[0].id)
   const [selected,setSelected]=useState(state.problems[0]?.id??'')
-  const [page,setPage]=useState<Page>('problem')
-  const [closed,setClosed]=useState(false)
+  const [page,setPage]=useState<Page>('home')
+  const [closed,setClosed]=useState(true)
   const [section,setSection]=useState<Section>('statement')
   const [query,setQuery]=useState('')
   const [ai,setAi]=useState(true)
@@ -27,6 +27,8 @@ export default function WorkspaceApp() {
   const [systemDark,setSystemDark]=useState(matchMedia('(prefers-color-scheme: dark)').matches)
   const [message,setMessage]=useState('')
   const [saveError,setSaveError]=useState(false)
+  const [saveStatus,setSaveStatus]=useState<'idle'|'saving'|'saved'|'error'>('idle')
+  const [localProjectPath,setLocalProjectPath]=useState<string|null>(null)
   const [dialog,setDialog]=useState<'problem'|'project'|'copy'|'export'|null>(null)
   const [name,setName]=useState('')
   const [kind,setKind]=useState<Kind>('传统题')
@@ -46,6 +48,17 @@ export default function WorkspaceApp() {
   ])
   const exportWarnings=exportChecks.filter(check=>!check.ok)
   useEffect(()=>{try{localStorage.setItem('shammaru-preview-v1',JSON.stringify(state));setSaveError(false)}catch{setSaveError(true)}},[state])
+  useEffect(()=>{
+    if(!localProjectPath)return
+    const projectRecord=state.projects.find(item=>item.id===project)
+    if(!projectRecord || projectRecord.path!==localProjectPath)return
+    const data:LocalProjectData={schemaVersion:1,project:projectRecord,problems:state.problems.filter(item=>item.project===project),contests:state.contests.filter(item=>item.project===project),commits:(state.commits??[]).filter(item=>item.project===project),exports:(state.exports??[]).filter(item=>item.project===project)}
+    setSaveStatus('saving')
+    const timer=window.setTimeout(()=>{
+      void window.projectFiles?.saveProject(localProjectPath,data).then(()=>setSaveStatus('saved')).catch(error=>{setSaveStatus('error');setMessage(error instanceof Error?`本地项目保存失败：${error.message}`:'本地项目保存失败。')})
+    },450)
+    return()=>window.clearTimeout(timer)
+  },[localProjectPath,project,state])
   useEffect(()=>{document.documentElement.classList.toggle('dark',dark)},[dark])
   useEffect(()=>{const mq=matchMedia('(prefers-color-scheme: dark)');const handler=()=>setSystemDark(mq.matches);mq.addEventListener('change',handler);return()=>mq.removeEventListener('change',handler)},[])
   useEffect(()=>{const handle=(e:KeyboardEvent)=>{if((e.metaKey||e.ctrlKey)&&e.key==='k'){e.preventDefault();if(closed){setMessage('请先打开一个历史项目，再搜索题目。');return}setMenu(true);setPage('library');document.querySelector<HTMLInputElement>('[aria-label="搜索题目"]')?.focus()}};window.addEventListener('keydown',handle);return()=>window.removeEventListener('keydown',handle)},[closed])
@@ -63,7 +76,7 @@ export default function WorkspaceApp() {
     setPage(p);setClosed(p==='home');setMenu(false)
   }
   function selectProblem(id:string){setSelected(id);setPage('problem');setClosed(false);setMenu(false)}
-  function selectProject(id:string){setProject(id);setSelected(state.problems.find(p=>p.project===id)?.id??'');setPage('library');setClosed(false);setMenu(false)}
+  function selectProject(id:string){const record=state.projects.find(item=>item.id===id);if(record&&(/^(\/|[A-Za-z]:[\\/])/.test(record.path))){void openProjectFolder(record.path);return}setLocalProjectPath(null);setSaveStatus('idle');setProject(id);setSelected(state.problems.find(p=>p.project===id)?.id??'');setPage('library');setClosed(false);setMenu(false)}
   function update(changes:Partial<Problem>){setState(s=>({...s,problems:s.problems.map(p=>p.id===selected?{...p,...changes}:p)}))}
   function create(){
     if(closed){setMessage('请先打开一个历史项目，再创建题目。');return}
@@ -76,15 +89,23 @@ export default function WorkspaceApp() {
     setDialog(null)
   }
   function openExport(){setExportAcknowledged(false);setDialog('export')}
-  async function openProjectFolder(){
+  async function openProjectFolder(expectedPath?:string){
     if(!window.projectFiles){setMessage('桌面版将在这里打开本地项目；当前浏览器预览使用演示项目。');return}
-    const folder=await window.projectFiles.openFolder()
-    if(!folder)return
-    const existing=state.projects.find(item=>item.path===folder.path)
-    if(existing){setProject(existing.id);setSelected(state.problems.find(item=>item.project===existing.id)?.id??'');setClosed(false);setPage('library');setMessage(`已重新打开历史项目：${existing.name}`);return}
-    const id=crypto.randomUUID()
-    setState(s=>({...s,projects:[...s.projects,{id,name:folder.name,path:folder.path}]}))
-    setProject(id);setSelected('');setClosed(false);setPage('library');setMessage(`已打开本地项目：${folder.name}。题目文件读取将在文件服务接入后启用。`)
+    try {
+      const folder=await window.projectFiles.openFolder()
+      if(!folder)return
+      if(expectedPath&&folder.path!==expectedPath){setMessage('所选目录与历史项目路径不匹配，项目未切换。');return}
+      const existing=state.projects.find(item=>item.path===folder.path)
+      const disk=folder.project
+      const projectRecord=disk?{...disk.project,path:folder.path}:existing??{id:crypto.randomUUID(),name:folder.name,path:folder.path}
+      const id=projectRecord.id
+      const projectData:LocalProjectData=disk??{schemaVersion:1,project:projectRecord,problems:[],contests:[],commits:[],exports:[]}
+      const oldIds=new Set([existing?.id,id].filter((value):value is string=>Boolean(value)))
+      setState(current=>({version:1,projects:[...current.projects.filter(item=>!oldIds.has(item.id)),projectRecord],problems:[...current.problems.filter(item=>!oldIds.has(item.project)),...projectData.problems.map(item=>({...item,project:id}))],contests:[...current.contests.filter(item=>!oldIds.has(item.project)),...projectData.contests.map(item=>({...item,project:id}))],commits:[...(current.commits??[]).filter(item=>!oldIds.has(item.project)),...projectData.commits.map(item=>({...item,project:id}))],exports:[...(current.exports??[]).filter(item=>!oldIds.has(item.project)),...projectData.exports.map(item=>({...item,project:id}))]}))
+      setProject(id);setSelected(projectData.problems[0]?.id??'');setLocalProjectPath(folder.path);setSaveStatus('saving');setClosed(false);setPage('library');setMenu(false);setMessage(disk?`已从本地恢复项目：${projectRecord.name}`:`已打开空项目：${folder.name}`)
+    } catch(error) {
+      setMessage(error instanceof Error?`无法打开项目：${error.message}`:'无法打开此项目。')
+    }
   }
   function notify(message:string){
     if(message==='桌面版将在这里打开本地项目；当前原型使用左侧演示项目。'){void openProjectFolder();return}
@@ -92,10 +113,10 @@ export default function WorkspaceApp() {
   }
   function download(){if(exportWarnings.length&&!exportAcknowledged){setMessage('请确认你了解当前导出仍是未验证草稿。');return}const verified=exportWarnings.length===0;const createdAt=new Date().toISOString();const snapshot={kind:'shammaru-ui-preview',verified,target:exportTarget,createdAt,project:currentProject,problems:state.problems.filter(p=>p.project===project),contests:state.contests.filter(c=>c.project===project),checks:exportChecks};const url=URL.createObjectURL(new Blob([JSON.stringify(snapshot,null,2)],{type:'application/json'}));const link=document.createElement('a');link.href=url;link.download='shammaru-preview-snapshot.json';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);const record:ExportRecord={id:crypto.randomUUID(),project,target:exportTarget,createdAt,verified,problemCount:state.problems.filter(p=>p.project===project).length};setState(s=>({...s,exports:[record,...(s.exports??[])]}));setDialog(null);setMessage(verified?'已下载检查通过的演示快照（JSON），并保存导出记录。':'已下载未验证演示快照（JSON），并保存导出记录。')}
   return <div className={`app-shell ${ai&&!closed?'with-agent':''} ${menu?'menu-open':''} ${closed?'is-home':''}`}>
-    <Sidebar state={state} project={project} selected={selected} page={page} query={query} setQuery={setQuery} navigate={navigate} selectProject={selectProject} selectProblem={selectProblem} create={create} addProject={()=>{setName('');setDialog('project')}} projectOpen={!closed}/>
-    <div className="main-column"><header className="topbar window-titlebar"><div className="topbar-brand"><span className="topbar-mark">sh</span><strong>shammaru</strong></div><Button className="mobile-menu" size="icon-sm" variant="ghost" aria-label="打开项目导航" onClick={()=>setMenu(v=>!v)}><Menu/></Button><div className="breadcrumb"><Button variant="ghost" size="icon-xs" aria-label="返回工作区首页" onClick={()=>navigate('home')}><Home/></Button><ChevronRight size={13}/><FolderOpen size={14}/><span>{closed?'工作区首页':currentProject.name}</span>{!closed&&<><ChevronRight size={13}/><span>{page==='problem'?problem?.title:'工作区'}</span></>}</div><div className="topbar-actions">{!closed&&<Badge variant="outline">本地预览</Badge>}{!closed&&<Button variant="ghost" size="sm" onClick={()=>navigate('history')}><GitBranch data-icon="inline-start"/>main</Button>}{!closed&&<Button variant="outline" size="sm" onClick={openExport}><Download data-icon="inline-start"/>导出</Button>}<Button aria-label="切换 AI 面板" variant={ai&&!closed?'secondary':'ghost'} size="icon-sm" onClick={()=>setAi(v=>!v)}><PanelRight/></Button>{!closed&&<Button variant="ghost" size="sm" className="close-project" onClick={()=>{setClosed(true);setPage('home');setAi(false);setMessage('项目已关闭，仍保留在最近项目中。')}}><X data-icon="inline-start"/>关闭项目</Button>}{hasWindowControls&&<div className="window-controls"><button className="window-control" aria-label="最小化窗口" onClick={()=>window.windowControls?.minimize()}><Minus size={14}/></button><button className="window-control" aria-label={windowMaximized?'还原窗口':'最大化窗口'} onClick={()=>window.windowControls?.toggleMaximize()}>{windowMaximized?<Square size={12}/>:<Square size={14}/>}</button><button className="window-control close" aria-label="关闭窗口" onClick={()=>window.windowControls?.close()}><X size={14}/></button></div>}</div></header>
+    <Sidebar state={state} project={project} selected={selected} page={page} query={query} setQuery={setQuery} navigate={navigate} selectProject={selectProject} selectProblem={selectProblem} create={create} addProject={()=>{setName('');setDialog('project')}} projectOpen={!closed} localProject={Boolean(localProjectPath)}/>
+    <div className="main-column"><header className="topbar window-titlebar"><div className="topbar-brand"><span className="topbar-mark">sh</span><strong>shammaru</strong></div><Button className="mobile-menu" size="icon-sm" variant="ghost" aria-label="打开项目导航" onClick={()=>setMenu(v=>!v)}><Menu/></Button><div className="breadcrumb"><Button variant="ghost" size="icon-xs" aria-label="返回工作区首页" onClick={()=>navigate('home')}><Home/></Button><ChevronRight size={13}/><FolderOpen size={14}/><span>{closed?'工作区首页':currentProject.name}</span>{!closed&&<><ChevronRight size={13}/><span>{page==='problem'?problem?.title:'工作区'}</span></>}</div><div className="topbar-actions">{!closed&&<Badge variant="outline">{localProjectPath?'本地项目':'浏览器演示'}</Badge>}{!closed&&<Button variant="ghost" size="sm" onClick={()=>navigate('history')}><GitBranch data-icon="inline-start"/>main</Button>}{!closed&&<Button variant="outline" size="sm" onClick={openExport}><Download data-icon="inline-start"/>导出</Button>}<Button aria-label="切换 AI 面板" variant={ai&&!closed?'secondary':'ghost'} size="icon-sm" onClick={()=>setAi(v=>!v)}><PanelRight/></Button>{!closed&&<Button variant="ghost" size="sm" className="close-project" onClick={()=>{setClosed(true);setPage('home');setAi(false);setMessage('项目已关闭，仍保留在最近项目中。')}}><X data-icon="inline-start"/>关闭项目</Button>}{hasWindowControls&&<div className="window-controls"><button className="window-control" aria-label="最小化窗口" onClick={()=>window.windowControls?.minimize()}><Minus size={14}/></button><button className="window-control" aria-label={windowMaximized?'还原窗口':'最大化窗口'} onClick={()=>window.windowControls?.toggleMaximize()}>{windowMaximized?<Square size={12}/>:<Square size={14}/>}</button><button className="window-control close" aria-label="关闭窗口" onClick={()=>window.windowControls?.close()}><X size={14}/></button></div>}</div></header>
       <main>{closed?<ProjectPages page="home" state={state} project={project} query={query} selectProblem={selectProblem} selectProject={selectProject} create={create} change={setState} copy={()=>undefined} dark={dark} theme={theme} setTheme={setTheme} notice={notify}/>:page==='problem'&&problem?<ProblemWorkspace key={problem.id} problem={problem} update={update} dark={dark} section={section} setSection={setSection} notice={setMessage}/>:<ProjectPages key={`${page}-${project}`} page={page==='problem'?'library':page} state={state} project={project} query={query} selectProblem={selectProblem} selectProject={selectProject} create={create} change={setState} copy={p=>{setCopySource(p);setName(p.title+' · 副本');setCopyTarget(project);setDialog('copy')}} dark={dark} theme={theme} setTheme={setTheme} notice={notify}/>}</main>
-      <footer className="statusbar"><span><GitBranch size={12}/>main<span className="status-dot"/>{saveError?'草稿保存失败':'浏览器草稿已保存'}</span><span>前端原型 · 未连接本地文件与模型服务<span>UTF-8</span></span></footer>
+      <footer className="statusbar"><span><GitBranch size={12}/>main<span className="status-dot"/>{localProjectPath?(saveStatus==='saving'?'本地文件保存中…':saveStatus==='error'?'本地文件保存失败':'本地文件已保存'):saveError?'浏览器草稿保存失败':'浏览器草稿已保存'}</span><span>{localProjectPath?'本地项目文件':'前端原型 · 未连接模型服务'}<span>UTF-8</span></span></footer>
     </div>
     {ai&&!closed&&<AgentPanel problem={problem} dark={dark} close={()=>setAi(false)} accept={(id,base,next)=>{const target=state.problems.find(p=>p.id===id);if(target?.statements['zh-CN']!==base){setMessage('题面已发生变化，请重新生成建议后审阅。');return}setState(s=>({...s,problems:s.problems.map(p=>p.id===id?{...p,statements:{...p.statements,'zh-CN':next}}:p)}));setMessage('已接受演示修改并保存草稿。')}}/>}
     {message&&<div className="feedback" role="status">{message}<Button variant="ghost" size="icon-xs" aria-label="关闭提示" onClick={()=>setMessage('')}><X/></Button></div>}
