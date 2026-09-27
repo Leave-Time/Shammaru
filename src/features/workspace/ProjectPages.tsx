@@ -15,7 +15,12 @@ function SettingsPage({ dark, theme, setTheme, notice }: { dark: boolean; theme:
   const [draft, setDraft] = useState<SettingsDraft>(() => { try { return { ...defaultSettings, ...JSON.parse(localStorage.getItem('shammaru-settings-v1') || '{}') } } catch { return defaultSettings } })
   const [tools, setTools] = useState<{ id: string; label: string; available: boolean; version: string }[]>([])
   const [detectingTools, setDetectingTools] = useState(false)
+  const [apiKey, setApiKey] = useState('')
+  const [hasCredentials, setHasCredentials] = useState(false)
+  const [credentialBusy, setCredentialBusy] = useState(false)
+  const [connectionMessage, setConnectionMessage] = useState('')
   useEffect(() => { localStorage.setItem('shammaru-settings-v1', JSON.stringify(draft)) }, [draft])
+  useEffect(() => { void window.projectFiles?.credentialsStatus?.().then(setHasCredentials).catch(() => setHasCredentials(false)) }, [])
   function update(changes: Partial<SettingsDraft>) { setDraft(current => ({ ...current, ...changes })) }
   async function detectTools() {
     if (!window.projectFiles?.detectTools) { notice('请在 Shammaru 桌面应用中检测本机工具链。'); return }
@@ -24,7 +29,34 @@ function SettingsPage({ dark, theme, setTheme, notice }: { dark: boolean; theme:
     catch (error) { notice(error instanceof Error ? `工具链检测失败：${error.message}` : '工具链检测失败。') }
     finally { setDetectingTools(false) }
   }
-  return <div className="content-scroll"><div className="settings-content"><div className="page-toolbar settings-toolbar"><div><h1>工作区设置</h1><p className="muted">配置外观、模型和 Agent 的工作边界。</p></div><Badge variant="secondary">自动保存</Badge></div><section className="settings-section"><h2>外观</h2><FieldGroup><Field><FieldLabel htmlFor="settings-theme">主题</FieldLabel><NativeSelect id="settings-theme" value={theme} onChange={e=>setTheme(e.target.value)}>{[['system','跟随系统'],['light','浅色'],['dark','深色']].map(([value,label])=><NativeSelectOption key={value} value={value}>{label}</NativeSelectOption>)}</NativeSelect><FieldDescription>当前使用{dark?'深色':'浅色'}主题。</FieldDescription></Field></FieldGroup></section><section className="settings-section"><h2>模型服务</h2><FieldGroup><Field><FieldLabel htmlFor="settings-provider">模型提供商</FieldLabel><NativeSelect id="settings-provider" value={draft.provider} onChange={e=>update({provider:e.target.value})}>{['OpenAI 兼容接口','Anthropic','Google','本地模型'].map(value=><NativeSelectOption key={value}>{value}</NativeSelectOption>)}</NativeSelect></Field><Field><FieldLabel htmlFor="settings-endpoint">API 地址</FieldLabel><Input id="settings-endpoint" value={draft.endpoint} onChange={e=>update({endpoint:e.target.value})}/></Field><Field><FieldLabel htmlFor="settings-model">模型名称</FieldLabel><Input id="settings-model" value={draft.model} placeholder="例如 gpt-4.1-mini" onChange={e=>update({model:e.target.value})}/></Field><div className="settings-inline-actions"><Button variant="outline" disabled title="请先配置模型凭据">测试连接</Button><Badge variant="outline">需要配置 API 凭据</Badge></div></FieldGroup></section><section className="settings-section"><h2>Agent 权限与提示词</h2><p className="muted">自定义提示词会覆盖系统默认提示词；命令执行仍需在任务中单独确认。</p><FieldGroup><Field><FieldLabel htmlFor="settings-prompt">自定义系统提示词</FieldLabel><textarea id="settings-prompt" className="settings-prompt" value={draft.prompt} onChange={e=>update({prompt:e.target.value})} placeholder="例如：优先使用中文，并在每次建议中列出验证依据。"/></Field><label className="settings-toggle"><input type="checkbox" checked={draft.readProject} onChange={e=>update({readProject:e.target.checked})}/><span><strong>允许读取当前项目</strong><small>题目、资源和历史版本可作为 Agent 上下文。</small></span></label><label className="settings-toggle"><input type="checkbox" checked={draft.allowCommands} onChange={e=>update({allowCommands:e.target.checked})}/><span><strong>允许提出命令执行请求</strong><small>执行前仍必须由用户确认，不会静默运行。</small></span></label></FieldGroup></section><section className="settings-section"><h2>本地工具链</h2><p className="muted">测试运行当前支持 C++（g++）；Java、Python 和 Docker 仅显示检测结果，暂不能用于运行测试。</p>{tools.map(tool => <div className="settings-status-row" key={tool.id}><span>{tool.label}</span><Badge variant={tool.available ? "secondary" : "outline"}>{tool.available ? tool.version : "未安装"}</Badge></div>)}<Button variant="outline" onClick={detectTools} disabled={detectingTools}>{detectingTools ? "检测中…" : "检测本机工具链"}</Button></section></div></div>
+  async function saveCredentials() {
+    if (!window.projectFiles?.saveCredentials) { notice('请在 Shammaru 桌面应用中保存模型凭据。'); return }
+    setCredentialBusy(true); setConnectionMessage('')
+    try { setHasCredentials(await window.projectFiles.saveCredentials(apiKey)); setApiKey(''); notice(apiKey.trim() ? '模型 API Key 已安全保存。' : '模型 API Key 已删除。') }
+    catch (error) { setConnectionMessage(error instanceof Error ? error.message : '模型凭据保存失败。') }
+    finally { setCredentialBusy(false) }
+  }
+  async function testConnection() {
+    if (!window.projectFiles?.testModelConnection) { setConnectionMessage('请在 Shammaru 桌面应用中测试模型连接。'); return }
+    setCredentialBusy(true); setConnectionMessage('正在连接模型服务…')
+    try { const result = await window.projectFiles.testModelConnection(draft.endpoint, draft.model); setConnectionMessage(result.message) }
+    catch (error) { setConnectionMessage(error instanceof Error ? error.message : '模型服务连接失败。') }
+    finally { setCredentialBusy(false) }
+  }
+  return <div className="content-scroll"><div className="settings-content">
+    <div className="page-toolbar settings-toolbar"><div><h1>工作区设置</h1><p className="muted">配置外观、模型和 Agent 的工作边界。</p></div><Badge variant="secondary">自动保存</Badge></div>
+    <section className="settings-section"><h2>外观</h2><FieldGroup><Field><FieldLabel htmlFor="settings-theme">主题</FieldLabel><NativeSelect id="settings-theme" value={theme} onChange={e=>setTheme(e.target.value)}>{[['system','跟随系统'],['light','浅色'],['dark','深色']].map(([value,label])=><NativeSelectOption key={value} value={value}>{label}</NativeSelectOption>)}</NativeSelect><FieldDescription>当前使用{dark?'深色':'浅色'}主题。</FieldDescription></Field></FieldGroup></section>
+    <section className="settings-section"><h2>模型服务</h2><FieldGroup>
+      <Field><FieldLabel htmlFor="settings-provider">模型提供商</FieldLabel><NativeSelect id="settings-provider" value={draft.provider} onChange={e=>update({provider:e.target.value})}><NativeSelectOption value="OpenAI 兼容接口">OpenAI 兼容接口</NativeSelectOption><NativeSelectOption value="本地模型">本地模型（OpenAI 兼容接口）</NativeSelectOption></NativeSelect><span className="field-help">当前连接测试使用 OpenAI 兼容的 /models 接口。</span></Field>
+      <Field><FieldLabel htmlFor="settings-endpoint">API 地址</FieldLabel><Input id="settings-endpoint" value={draft.endpoint} onChange={e=>update({endpoint:e.target.value})}/></Field>
+      <Field><FieldLabel htmlFor="settings-model">模型名称</FieldLabel><Input id="settings-model" value={draft.model} placeholder="例如 gpt-4.1-mini" onChange={e=>update({model:e.target.value})}/></Field>
+      <Field><FieldLabel htmlFor="settings-api-key">API Key</FieldLabel><Input id="settings-api-key" type="password" autoComplete="off" value={apiKey} onChange={e=>setApiKey(e.target.value)} placeholder={hasCredentials ? '已保存，如需更换请重新输入' : '输入后安全保存到本机'} /></Field>
+      <div className="settings-inline-actions"><Button variant="outline" disabled={credentialBusy || !apiKey.trim()} onClick={()=>void saveCredentials()}>保存凭据</Button><Button variant="outline" disabled={credentialBusy || !hasCredentials} onClick={()=>void testConnection()}>测试连接</Button><Badge variant={hasCredentials ? 'secondary' : 'outline'}>{hasCredentials ? '凭据已保存' : '需要配置 API 凭据'}</Badge></div>
+      {connectionMessage && <p className="field-help" role="status">{connectionMessage}</p>}
+    </FieldGroup></section>
+    <section className="settings-section"><h2>Agent 权限与提示词</h2><p className="muted">自定义提示词会覆盖系统默认提示词；命令执行仍需在任务中单独确认。</p><FieldGroup><Field><FieldLabel htmlFor="settings-prompt">自定义系统提示词</FieldLabel><textarea id="settings-prompt" className="settings-prompt" value={draft.prompt} onChange={e=>update({prompt:e.target.value})} placeholder="例如：优先使用中文，并在每次建议中列出验证依据。"/></Field><label className="settings-toggle"><input type="checkbox" checked={draft.readProject} onChange={e=>update({readProject:e.target.checked})}/><span><strong>允许读取当前项目</strong><small>题目、资源和历史版本可作为 Agent 上下文。</small></span></label><label className="settings-toggle"><input type="checkbox" checked={draft.allowCommands} onChange={e=>update({allowCommands:e.target.checked})}/><span><strong>允许提出命令执行请求</strong><small>执行前仍必须由用户确认，不会静默运行。</small></span></label></FieldGroup></section>
+    <section className="settings-section"><h2>本地工具链</h2><p className="muted">测试运行当前支持 C++（g++）；Java、Python 和 Docker 仅显示检测结果，暂不能用于运行测试。</p>{tools.map(tool => <div className="settings-status-row" key={tool.id}><span>{tool.label}</span><Badge variant={tool.available ? "secondary" : "outline"}>{tool.available ? tool.version : "未安装"}</Badge></div>)}<Button variant="outline" onClick={detectTools} disabled={detectingTools}>{detectingTools ? "检测中…" : "检测本机工具链"}</Button></section>
+  </div></div>
 }
 
 function GuidePage() {

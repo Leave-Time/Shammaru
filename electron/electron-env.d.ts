@@ -36,6 +36,9 @@ interface Window {
     createFolder: (name: string) => Promise<{ path: string; name: string; project: import('../src/features/workspace/model').LocalProjectData } | null>
     loadRecentProjects: () => Promise<import('../src/features/workspace/model').Project[]>
     saveRecentProjects: (projects: import('../src/features/workspace/model').Project[]) => Promise<boolean>
+    credentialsStatus: () => Promise<boolean>
+    saveCredentials: (apiKey: string) => Promise<boolean>
+    testModelConnection: (endpoint: string, model: string) => Promise<{ ok: boolean; message: string }>
     saveProject: (folder: string, project: import('../src/features/workspace/model').LocalProjectData) => Promise<boolean>
     gitStatus: (folder: string) => Promise<{ branch: string; head: string; dirty: boolean; files: string[]; commits: { id: string; shortId: string; message: string; createdAt: string }[] }>
     gitDiff: (folder: string) => Promise<string>

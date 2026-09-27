@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, safeStorage } from 'electron'
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
 import { promises as fs } from 'node:fs'
@@ -31,6 +31,7 @@ const authorizedProjectFolders = new Set<string>()
 const projectWrites = new Map<string, Promise<void>>()
 const projectDataPath = (folder: string) => path.join(folder, '.shammaru', 'project.json')
 const recentProjectsPath = () => path.join(app.getPath('userData'), 'recent-projects.json')
+const credentialsPath = () => path.join(app.getPath('userData'), 'credentials.json')
 const execFileAsync = promisify(execFile)
 
 function isLocalProjectData(value: unknown): value is LocalProjectData {
@@ -168,6 +169,54 @@ ipcMain.handle('project:recent-save', async (_event, projects: unknown) => {
     throw error
   }
   return true
+})
+
+ipcMain.handle('credentials:status', async () => {
+  try {
+    const parsed: unknown = JSON.parse(await fs.readFile(credentialsPath(), 'utf8'))
+    return Boolean(parsed && typeof parsed === 'object' && typeof (parsed as { apiKey?: unknown }).apiKey === 'string' && (parsed as { apiKey: string }).apiKey)
+  } catch {
+    return false
+  }
+})
+
+ipcMain.handle('credentials:save', async (_event, apiKey: unknown) => {
+  if (typeof apiKey !== 'string') throw new Error('模型凭据格式无效。')
+  if (!apiKey.trim()) {
+    await fs.rm(credentialsPath(), { force: true })
+    return false
+  }
+  if (!safeStorage.isEncryptionAvailable()) throw new Error('系统安全存储不可用，未保存凭据。')
+  await fs.mkdir(path.dirname(credentialsPath()), { recursive: true })
+  await fs.writeFile(credentialsPath(), `${JSON.stringify({ apiKey: safeStorage.encryptString(apiKey.trim()).toString('base64') })}\n`, { encoding: 'utf8', mode: 0o600 })
+  return true
+})
+
+ipcMain.handle('model:test-connection', async (_event, endpoint: unknown, model: unknown) => {
+  if (typeof endpoint !== 'string' || typeof model !== 'string' || !endpoint.trim() || !model.trim()) throw new Error('请先填写 API 地址和模型名称。')
+  if (!safeStorage.isEncryptionAvailable()) throw new Error('系统安全存储不可用，无法读取凭据。')
+  let encoded: string
+  try {
+    const parsed: unknown = JSON.parse(await fs.readFile(credentialsPath(), 'utf8'))
+    encoded = parsed && typeof parsed === 'object' && typeof (parsed as { apiKey?: unknown }).apiKey === 'string' ? (parsed as { apiKey: string }).apiKey : ''
+  } catch { encoded = '' }
+  if (!encoded) throw new Error('请先保存模型 API Key。')
+  const apiKey = safeStorage.decryptString(Buffer.from(encoded, 'base64'))
+  const controller = new AbortController()
+  const timeout = setTimeout(() => controller.abort(), 10000)
+  try {
+    const response = await fetch(`${endpoint.replace(/\/$/, '')}/models`, { headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' }, signal: controller.signal })
+    if (!response.ok) throw new Error(`服务返回 HTTP ${response.status}。`)
+    const payload: unknown = await response.json()
+    const models = payload && typeof payload === 'object' && Array.isArray((payload as { data?: unknown }).data) ? (payload as { data: { id?: unknown }[] }).data.map(item => typeof item.id === 'string' ? item.id : '').filter(Boolean) : []
+    if (models.length && !models.includes(model.trim())) throw new Error(`服务已连接，但模型列表中没有“${model.trim()}”。`)
+    return { ok: true, message: models.length ? `连接成功，已找到模型“${model.trim()}”。` : '连接成功，服务未返回可枚举的模型列表。' }
+  } catch (error) {
+    if (error instanceof Error && error.name === 'AbortError') throw new Error('连接超时，请检查地址和网络。')
+    throw error instanceof Error ? error : new Error('模型服务连接失败。')
+  } finally {
+    clearTimeout(timeout)
+  }
 })
 
 ipcMain.handle('project:git-status', async (_event, folder: unknown) => {
