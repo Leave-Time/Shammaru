@@ -28,7 +28,7 @@ export function TestsPage({ problem, update, projectPath }: { problem: Problem; 
   const results = new Map(runResults.map(result => [result.id, result]))
   const passed = runResults.filter(result => result.status === 'passed').length
   const failed = runResults.filter(result => result.status !== 'passed').length
-  const canRun = Boolean(projectPath && window.projectFiles?.runTests && problem.code.trim() && tests.length > 0 && !running)
+  const canRun = Boolean(problem.kind === '传统题' && projectPath && window.projectFiles?.runTests && problem.code.trim() && tests.length > 0 && !running)
 
   function addTest() {
     if (!input.trim()) return
@@ -74,10 +74,11 @@ export function TestsPage({ problem, update, projectPath }: { problem: Problem; 
       <div><h2>测试数据</h2><p className="muted">管理输入与期望输出，并运行参考程序检查答案。</p></div>
       <div className="flex gap-2">
         <Button variant="outline" onClick={() => setShowForm(value => !value)}><Plus data-icon="inline-start" />新建测试点</Button>
-        <Button disabled={!canRun} title={!projectPath ? '请先打开本地项目' : !tests.length ? '请先添加测试点' : !problem.code.trim() ? '请先编写参考程序' : undefined} onClick={() => setConfirmRun(true)}><Play data-icon="inline-start" />{running ? '运行中…' : '运行测试'}</Button>
+        <Button disabled={!canRun} title={problem.kind !== '传统题' ? '当前运行器仅支持传统题' : !projectPath ? '请先打开本地项目' : !tests.length ? '请先添加测试点' : !problem.code.trim() ? '请先编写参考程序' : undefined} onClick={() => setConfirmRun(true)}><Play data-icon="inline-start" />{running ? '运行中…' : '运行测试'}</Button>
       </div>
     </div>
     {!projectPath && <div className="demo-banner"><FlaskConical size={15} />打开本地项目后，可在确认执行后使用本机 C++ 工具链运行参考程序。</div>}
+    {problem.kind !== '传统题' && <div className="demo-banner"><FlaskConical size={15} />当前题型需要专用的交互、通信或函数接口判定流程，暂不能使用标准输入输出运行器。</div>}
     {runError && <div className="demo-banner" role="alert"><AlertCircle size={15} />{runError}</div>}
     {showForm && <section className="test-editor">
       <div className="test-editor-head"><h2>新建测试点</h2><Badge variant="outline">自动保存</Badge></div>
