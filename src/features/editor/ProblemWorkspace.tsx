@@ -19,6 +19,7 @@ export function ProblemWorkspace({ problem, update, dark, section, setSection, n
   const [resourceId,setResourceId]=useState('main')
   const resources=problem.resources ?? [{id:'main',role:'参考实现',path:'solutions/main.cpp',language:'C++' as const,content:problem.code}]
   const resource=resources.find(item=>item.id===resourceId) ?? resources[0]
+  const testCount = problem.tests?.length ?? 0
   function updateResource(changes:Partial<CodeResource>){
     const next=resources.map(item=>item.id===resource.id?{...item,...changes}:item)
     update({resources:next,code:next.find(item=>item.id==='main')?.content ?? problem.code})
@@ -26,7 +27,7 @@ export function ProblemWorkspace({ problem, update, dark, section, setSection, n
   const text = problem.statements[locale] ?? ''
   return <>
     <div className="problem-heading"><div><div className="eyeline"><span>题目 / {problem.slug}</span><Badge variant="outline">{problem.kind}</Badge></div><h1>{problem.title}</h1><div className="problem-meta"><span>{problem.time} ms</span><span>{problem.memory} MB</span><span>{Object.keys(problem.statements).length} 种语言</span><span className="meta-divider"/>{problem.tags.map(tag=><Badge variant="secondary" key={tag}>{tag}</Badge>)}</div></div><Button variant="outline" onClick={()=>{setSection('tests'); notice('已打开测试数据。添加测试点后，可确认运行本机 C++ 参考程序。')}}><Play data-icon="inline-start"/>运行测试</Button></div>
-    <Tabs value={section} onValueChange={value=>setSection(value as Section)} className="section-tabs"><TabsList variant="line">{([['statement','题面',FileText],['solutions','代码资源',Code2],['tests','测试数据',FlaskConical],['metadata','题目配置',Settings2]] as const).map(([id,label,Icon])=><TabsTrigger key={id} value={id}><Icon data-icon="inline-start"/>{label}{id==='tests' && <span className="tab-count">{problem.count}</span>}</TabsTrigger>)}</TabsList></Tabs>
+    <Tabs value={section} onValueChange={value=>setSection(value as Section)} className="section-tabs"><TabsList variant="line">{([['statement','题面',FileText],['solutions','代码资源',Code2],['tests','测试数据',FlaskConical],['metadata','题目配置',Settings2]] as const).map(([id,label,Icon])=><TabsTrigger key={id} value={id}><Icon data-icon="inline-start"/>{label}{id==='tests' && <span className="tab-count">{testCount}</span>}</TabsTrigger>)}</TabsList></Tabs>
     {section === 'statement' && <div className="statement-workspace"><div className="editor-toolbar"><div className="flex items-center gap-2"><Languages size={15}/><NativeSelect aria-label="题面语言" value={locale} onChange={e=>setLocale(e.target.value)}><NativeSelectOption value="zh-CN">简体中文</NativeSelectOption><NativeSelectOption value="en">English</NativeSelectOption></NativeSelect><span className="muted text-xs">{problem.format}</span></div><Tabs value={view} onValueChange={v=>setView(v as string)}><TabsList><TabsTrigger value="source"><Code2/>源码</TabsTrigger><TabsTrigger value="split"><Columns2/>分屏</TabsTrigger><TabsTrigger value="preview"><Eye/>预览</TabsTrigger></TabsList></Tabs></div>
       <div className={`document-surface ${view === 'split' ? 'split-document' : ''}`}>
         {view!=='preview' && <div className="monaco-pane"><Suspense fallback={<p className="p-6 muted">加载编辑器…</p>}><CodeEditor dark={dark} value={text} onChange={v=>update({statements:{...problem.statements,[locale]:v}})}/></Suspense></div>}
