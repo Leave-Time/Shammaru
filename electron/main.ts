@@ -100,6 +100,33 @@ ipcMain.handle('project:open-folder', async () => {
   return { path: folder, name: path.basename(folder) || folder, project }
 })
 
+ipcMain.handle('project:create-folder', async (_event, name: unknown) => {
+  if (!win) return null
+  if (typeof name !== 'string' || !name.trim() || name.trim() !== path.basename(name.trim()) || name.trim() === '.' || name.trim() === '..') {
+    throw new Error('项目名称无效。')
+  }
+  const result = await dialog.showOpenDialog(win, { properties: ['openDirectory', 'createDirectory'] })
+  if (result.canceled || !result.filePaths[0]) return null
+  const parent = await fs.realpath(result.filePaths[0])
+  const folder = path.join(parent, name.trim())
+  try {
+    await fs.mkdir(folder)
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'EEXIST') throw new Error('目标目录已存在，请换一个项目名称。')
+    throw error
+  }
+  const project: LocalProjectData = {
+    schemaVersion: 1,
+    project: { id: crypto.randomUUID(), name: name.trim(), path: folder },
+    problems: [],
+    contests: [],
+    commits: [],
+    exports: [],
+  }
+  authorizedProjectFolders.add(folder)
+  return { path: folder, name: name.trim(), project }
+})
+
 ipcMain.handle('project:save', async (_event, folder: unknown, value: unknown) => {
   if (typeof folder !== 'string') throw new Error('项目路径无效。')
   const canonicalFolder = await fs.realpath(folder)

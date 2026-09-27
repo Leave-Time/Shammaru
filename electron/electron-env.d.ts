@@ -33,6 +33,7 @@ interface Window {
   }
   projectFiles?: {
     openFolder: () => Promise<{ path: string; name: string; project: import('../src/features/workspace/model').LocalProjectData | null } | null>
+    createFolder: (name: string) => Promise<{ path: string; name: string; project: import('../src/features/workspace/model').LocalProjectData } | null>
     saveProject: (folder: string, project: import('../src/features/workspace/model').LocalProjectData) => Promise<boolean>
   }
 }
