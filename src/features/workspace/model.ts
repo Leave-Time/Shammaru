@@ -9,6 +9,7 @@ export interface Problem {
 }
 export interface TestCase {
   id: string; group: string; source: '手写数据' | '生成器'; input: string; expected: string
+  lastStatus?: 'passed' | 'wrong-answer' | 'runtime-error' | 'time-limit'; lastTimeMs?: number; lastError?: string
 }
 export interface CodeResource { id: string; role: string; path: string; language: 'C++' | 'Java' | 'Python'; content: string }
 export interface Project { id: string; name: string; path: string }

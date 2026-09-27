@@ -20,9 +20,9 @@ export function TestsPage({ problem, update, projectPath }: { problem: Problem; 
   const [expected, setExpected] = useState('')
   const [confirmRun, setConfirmRun] = useState(false)
   const [running, setRunning] = useState(false)
-  const [runResults, setRunResults] = useState<RunResult[]>([])
-  const [runError, setRunError] = useState('')
   const tests = problem.tests ?? []
+  const [runResults, setRunResults] = useState<RunResult[]>(() => tests.flatMap(test => test.lastStatus ? [{ id: test.id, status: test.lastStatus, timeMs: test.lastTimeMs ?? 0, actual: '', ...(test.lastError ? { error: test.lastError } : {}) }] : []))
+  const [runError, setRunError] = useState('')
   const groups = Array.from(new Set(['基础数据', '边界条件', '随机数据', ...tests.map(test => test.group)]))
   const rows = tests.slice(page * 20, (page + 1) * 20).map((test, index) => ({ index: page * 20 + index, test }))
   const results = new Map(runResults.map(result => [result.id, result]))
@@ -52,7 +52,12 @@ export function TestsPage({ problem, update, projectPath }: { problem: Problem; 
     setRunError('')
     setRunResults([])
     try {
-      setRunResults(await window.projectFiles.runTests(projectPath, problem.code, tests, problem.time))
+      const nextResults = await window.projectFiles.runTests(projectPath, problem.code, tests, problem.time)
+      setRunResults(nextResults)
+      update({ tests: tests.map(test => {
+        const result = nextResults.find(item => item.id === test.id)
+        return result ? { ...test, lastStatus: result.status, lastTimeMs: result.timeMs, lastError: result.error } : test
+      }) })
     } catch (error) {
       setRunResults([])
       setRunError(error instanceof Error ? error.message : '测试运行失败。')
