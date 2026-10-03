@@ -314,6 +314,13 @@ ipcMain.handle('project:git-commit', async (_event, folder: unknown, message: un
   return true
 })
 
+ipcMain.handle('project:git-revert', async (_event, folder: unknown, commit: unknown) => {
+  if (typeof folder !== 'string' || typeof commit !== 'string' || !/^[0-9a-f]{7,64}$/i.test(commit)) throw new Error('提交标识无效。')
+  const canonicalFolder = await fs.realpath(folder)
+  await runGit(canonicalFolder, ['revert', '--no-edit', commit])
+  return true
+})
+
 ipcMain.handle('project:export-snapshot', async (_event, folder: unknown, target: unknown, snapshot: unknown) => {
   if (typeof folder !== 'string' || typeof target !== 'string' || !snapshot || typeof snapshot !== 'object') throw new Error('导出数据无效。')
   const canonicalFolder = await fs.realpath(folder)
