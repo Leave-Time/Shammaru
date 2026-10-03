@@ -5,8 +5,9 @@ export type Format = 'Markdown' | 'LaTeX' | 'Typst' | '富文本'
 export interface Problem {
   id: string; project: string; title: string; slug: string; kind: Kind; tags: string[]
   time: number; memory: number; format: Format; statements: Record<string, string>
-  code: string; sampleIn: string; sampleOut: string; count: number; tests?: TestCase[]; resources?: CodeResource[]; subtasks?: Subtask[]
+  code: string; sampleIn: string; sampleOut: string; count: number; tests?: TestCase[]; resources?: CodeResource[]; subtasks?: Subtask[]; judge?: JudgeConfig
 }
+export interface JudgeConfig { mode: 'default' | 'special-judge' | 'interactive' | 'communication' | 'function'; checkerResourceId?: string; interactorResourceId?: string; managerResourceId?: string; graderResourceId?: string; protocol?: string; command?: string }
 export interface Subtask { id: string; name: string; testIds: string[]; dependsOn: string[] }
 export interface TestCase {
   id: string; group: string; source: '手写数据' | '生成器'; input: string; expected: string
