@@ -2,6 +2,8 @@ export type Page = 'problem' | 'library' | 'contests' | 'history' | 'settings' |
 export type Section = 'statement' | 'solutions' | 'tests' | 'metadata'
 export type Kind = '传统题' | '交互题' | '通信题' | '函数接口题' | '输出题'
 export type Format = 'Markdown' | 'LaTeX' | 'Typst' | '富文本'
+export type ResourceRole = '参考实现' | '候选解' | '生成器' | 'validator' | 'checker' | 'interactor' | 'manager' | '角色程序 A' | '角色程序 B' | 'grader'
+export type ExpectedVerdict = 'AC' | 'WA' | 'TLE' | 'MLE' | 'RE' | 'CE'
 export interface Problem {
   id: string; project: string; title: string; slug: string; kind: Kind; tags: string[]
   time: number; memory: number; format: Format; statements: Record<string, string>
@@ -13,13 +15,22 @@ export interface TestCase {
   id: string; group: string; source: '手写数据' | '生成器'; input: string; expected: string
   lastStatus?: 'passed' | 'wrong-answer' | 'runtime-error' | 'time-limit'; lastTimeMs?: number; lastError?: string
 }
-export interface CodeResource { id: string; role: string; path: string; language: 'C++' | 'Java' | 'Python'; content: string }
+export interface CodeResource { id: string; role: ResourceRole; path: string; language: 'C++' | 'Java' | 'Python'; content: string; expectedVerdict?: ExpectedVerdict }
 export interface Project { id: string; name: string; path: string }
 export interface Contest { id: string; project: string; name: string; problems: string[]; exportTarget?: string }
 export interface CommitRecord { id: string; project: string; message: string; createdAt: string; problemCount: number; testCount: number }
 export interface ExportRecord { id: string; project: string; target: string; createdAt: string; verified: boolean; problemCount: number }
 export interface DemoState { version: 1; projects: Project[]; problems: Problem[]; contests: Contest[]; commits?: CommitRecord[]; exports?: ExportRecord[] }
 export interface LocalProjectData { schemaVersion: 1; project: Project; problems: Problem[]; contests: Contest[]; commits: CommitRecord[]; exports: ExportRecord[] }
+export function getResourceRoles(kind: Kind): ResourceRole[] {
+  switch (kind) {
+    case '交互题': return ['参考实现', '候选解', 'interactor']
+    case '通信题': return ['参考实现', '候选解', 'manager', '角色程序 A', '角色程序 B']
+    case '函数接口题': return ['参考实现', '候选解', 'grader']
+    case '输出题': return ['参考实现', '候选解', 'validator']
+    default: return ['参考实现', '候选解', '生成器', 'validator', 'checker']
+  }
+}
 export const initialState: DemoState = {
   version: 1,
   projects: [{ id: 'autumn', name: '秋季训练赛 2026', path: '~/Contests/autumn-2026' }, { id: 'ideas', name: '灵感与题库', path: '~/Problems/ideas' }],

@@ -98,6 +98,7 @@ h2 { font-size: 15px; font-weight: 600; }
 .resource-card-icon { display:grid; place-items:center; flex:0 0 34px; height:34px; border-radius:7px; background:var(--muted); color:var(--muted-foreground); }
 .resource-card-main { display:flex; flex-direction:column; gap:4px; min-width:0; }
 .resource-card-main strong { font-size:12px; }
+.resource-verdict { display:inline-flex; margin-left:8px; padding:2px 6px; border:1px solid var(--border); border-radius:999px; color:var(--muted-foreground); font-size:10px; font-weight:500; }
 .resource-card-main small { color:var(--muted-foreground); font-size:10px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .resource-card-arrow { margin-left:auto; color:var(--muted-foreground); font-size:10px; }
 .resource-editor-toolbar { justify-content:space-between; }
