@@ -45,6 +45,7 @@ interface Window {
     gitDiff: (folder: string) => Promise<string>
     gitCommit: (folder: string, message: string) => Promise<boolean>
     exportSnapshot: (folder: string, target: string, snapshot: unknown) => Promise<{ path: string }>
+    exportPackage: (folder: string, target: string, snapshot: unknown) => Promise<{ path: string }>
     detectTools: () => Promise<{ id: string; label: string; available: boolean; version: string }[]>
     runTests: (folder: string, source: string, tests: import('../src/features/workspace/model').TestCase[], timeLimit: number, language: import('../src/features/workspace/model').CodeResource['language']) => Promise<{ id: string; status: 'passed' | 'wrong-answer' | 'runtime-error' | 'time-limit'; timeMs: number; actual: string; error?: string }[]>
   }

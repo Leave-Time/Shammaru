@@ -62,6 +62,47 @@ async function runGit(folder: string, args: string[]) {
   }
 }
 
+function safeName(value: string) { return value.replace(/[^A-Za-z0-9._-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 80) || 'problem' }
+async function writePackageFile(root: string, relative: string, content: string) {
+  const target = path.join(root, relative)
+  await fs.mkdir(path.dirname(target), { recursive: true })
+  await fs.writeFile(target, content, 'utf8')
+}
+async function createPackage(root: string, target: string, snapshot: { project: { name: string }; problems: { title: string; slug: string; kind: string; time: number; memory: number; statements: Record<string, string>; sampleIn: string; sampleOut: string; code: string; tests?: { input: string; expected: string }[] }[] }) {
+  const problems = snapshot.problems
+  const yaml = (problem: typeof problems[number], id: string) => `name: ${JSON.stringify(problem.title)}\nshort-name: ${JSON.stringify(id)}\nproblem-id: ${JSON.stringify(problem.slug)}\ntime-limit: ${problem.time}ms\nmemory-limit: ${problem.memory}MB\nvalidation: ${problem.kind === '传统题' ? 'default' : 'specialized'}\n`
+  if (target === 'Polygon' || target === 'Codeforces') {
+    const xml = `<problem><name>${problems[0] ? problems[0].title.replace(/[<&>"']/g, '') : snapshot.project.name}</name><type>standard</type><time-limit>${problems[0]?.time ?? 1000}</time-limit><memory-limit>${problems[0]?.memory ?? 256}</memory-limit><test-count>${problems.reduce((total, problem) => total + (problem.tests?.length ?? 0), 0)}</test-count></problem>\n`
+    await writePackageFile(root, 'problem.xml', xml)
+    for (const [index, problem] of problems.entries()) {
+      const id = String.fromCharCode(65 + index)
+      await writePackageFile(root, `statements/${id}.md`, problem.statements['zh-CN'] ?? '')
+      await writePackageFile(root, `solutions/${id}.cpp`, problem.code)
+      await writePackageFile(root, `tests/${id}/sample.in`, `${problem.sampleIn}\n`)
+      await writePackageFile(root, `tests/${id}/sample.out`, `${problem.sampleOut}\n`)
+      for (const [testIndex, test] of (problem.tests ?? []).entries()) {
+        await writePackageFile(root, `tests/${id}/secret/${String(testIndex + 1).padStart(4, '0')}.in`, `${test.input}\n`)
+        await writePackageFile(root, `tests/${id}/secret/${String(testIndex + 1).padStart(4, '0')}.out`, `${test.expected}\n`)
+      }
+    }
+    await writePackageFile(root, 'shammaru-export.json', JSON.stringify({ format: target, compatibility: 'Polygon-compatible directory layout; validate with the target platform before publishing.' }, null, 2) + '\n')
+    return
+  }
+  for (const [index, problem] of problems.entries()) {
+    const id = String.fromCharCode(65 + index)
+    await writePackageFile(root, `${id}/problem.yaml`, yaml(problem, id))
+    await writePackageFile(root, `${id}/problem_statement/problem.md`, problem.statements['zh-CN'] ?? '')
+    await writePackageFile(root, `${id}/data/sample/1.in`, `${problem.sampleIn}\n`)
+    await writePackageFile(root, `${id}/data/sample/1.ans`, `${problem.sampleOut}\n`)
+    for (const [testIndex, test] of (problem.tests ?? []).entries()) {
+      await writePackageFile(root, `${id}/data/secret/${String(testIndex + 1).padStart(4, '0')}.in`, `${test.input}\n`)
+      await writePackageFile(root, `${id}/data/secret/${String(testIndex + 1).padStart(4, '0')}.ans`, `${test.expected}\n`)
+    }
+    await writePackageFile(root, `${id}/submissions/accepted/${safeName(problem.slug)}.cpp`, problem.code)
+  }
+  await writePackageFile(root, 'shammaru-export.json', JSON.stringify({ format: target, compatibility: 'DOMjudge/ICPC-style package layout; validate with the target platform before publishing.' }, null, 2) + '\n')
+}
+
 function createWindow() {
   win = new BrowserWindow({
     icon: path.join(process.env.VITE_PUBLIC, 'electron-vite.svg'),
@@ -283,6 +324,23 @@ ipcMain.handle('project:export-snapshot', async (_event, folder: unknown, target
   const file = path.join(directory, `${new Date().toISOString().replace(/[:.]/g, '-')}-${safeTarget}.json`)
   await fs.writeFile(file, `${JSON.stringify(snapshot, null, 2)}\n`, { encoding: 'utf8', flag: 'wx' })
   return { path: file }
+})
+
+ipcMain.handle('project:export-package', async (_event, folder: unknown, target: unknown, snapshot: unknown) => {
+  if (typeof folder !== 'string' || !['Polygon', 'Codeforces', 'DOMjudge', 'ICPC problem package'].includes(String(target)) || !snapshot || typeof snapshot !== 'object') throw new Error('题包导出参数无效。')
+  const canonicalFolder = await fs.realpath(folder)
+  if (!authorizedProjectFolders.has(canonicalFolder)) throw new Error('请先打开并授权此项目。')
+  const safeTarget = safeName(String(target).toLowerCase())
+  const temporary = await fs.mkdtemp(path.join(app.getPath('temp'), 'shammaru-package-'))
+  const output = path.join(canonicalFolder, '.shammaru', 'exports', `${new Date().toISOString().replace(/[:.]/g, '-')}-${safeTarget}`)
+  try {
+    await createPackage(temporary, String(target), snapshot as Parameters<typeof createPackage>[2])
+    await fs.mkdir(path.dirname(output), { recursive: true })
+    await fs.cp(temporary, output, { recursive: true, errorOnExist: true })
+    return { path: output }
+  } finally {
+    await fs.rm(temporary, { recursive: true, force: true }).catch(() => undefined)
+  }
 })
 
 ipcMain.handle('tools:detect', async () => {
