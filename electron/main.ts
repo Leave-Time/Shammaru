@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, safeStorage } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, safeStorage, shell } from 'electron'
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
 import { promises as fs } from 'node:fs'
@@ -348,6 +348,20 @@ ipcMain.handle('project:export-package', async (_event, folder: unknown, target:
   } finally {
     await fs.rm(temporary, { recursive: true, force: true }).catch(() => undefined)
   }
+})
+
+ipcMain.handle('project:open-resource', async (_event, folder: unknown, relativePath: unknown, content: unknown) => {
+  if (typeof folder !== 'string' || typeof relativePath !== 'string' || typeof content !== 'string') throw new Error('资源打开参数无效。')
+  const canonicalFolder = await fs.realpath(folder)
+  if (!authorizedProjectFolders.has(canonicalFolder)) throw new Error('请先打开并授权此项目。')
+  const target = path.resolve(canonicalFolder, relativePath)
+  const relative = path.relative(canonicalFolder, target)
+  if (!relative || relative.startsWith('..') || path.isAbsolute(relative)) throw new Error('资源路径必须位于项目目录内。')
+  await fs.mkdir(path.dirname(target), { recursive: true })
+  await fs.writeFile(target, content, 'utf8')
+  const error = await shell.openPath(target)
+  if (error) throw new Error(error)
+  return { path: target }
 })
 
 ipcMain.handle('tools:detect', async () => {

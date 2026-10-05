@@ -51,6 +51,7 @@ contextBridge.exposeInMainWorld('projectFiles', {
   gitRevert: (folder: string, commit: string) => ipcRenderer.invoke('project:git-revert', folder, commit) as Promise<boolean>,
   exportSnapshot: (folder: string, target: string, snapshot: unknown) => ipcRenderer.invoke('project:export-snapshot', folder, target, snapshot) as Promise<{ path: string }>,
   exportPackage: (folder: string, target: string, snapshot: unknown) => ipcRenderer.invoke('project:export-package', folder, target, snapshot) as Promise<{ path: string }>,
+  openResource: (folder: string, relativePath: string, content: string) => ipcRenderer.invoke('project:open-resource', folder, relativePath, content) as Promise<{ path: string }>,
   detectTools: () => ipcRenderer.invoke('tools:detect') as Promise<{ id: string; label: string; available: boolean; version: string }[]>,
   runTests: (folder: string, source: string, tests: import('../src/features/workspace/model').TestCase[], timeLimit: number, language: import('../src/features/workspace/model').CodeResource['language']) => ipcRenderer.invoke('project:run-tests', folder, source, tests, timeLimit, language) as Promise<{ id: string; status: 'passed' | 'wrong-answer' | 'runtime-error' | 'time-limit'; timeMs: number; actual: string; error?: string }[]>,
 })
