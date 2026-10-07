@@ -7,12 +7,14 @@ export type ExpectedVerdict = 'AC' | 'WA' | 'TLE' | 'MLE' | 'RE' | 'CE'
 export interface Problem {
   id: string; project: string; title: string; slug: string; kind: Kind; tags: string[]
   time: number; memory: number; format: Format; statements: Record<string, string>
-  code: string; sampleIn: string; sampleOut: string; count: number; tests?: TestCase[]; resources?: CodeResource[]; subtasks?: Subtask[]; judge?: JudgeConfig
+  code: string; sampleIn: string; sampleOut: string; count: number; tests?: TestCase[]; resources?: CodeResource[]; subtasks?: Subtask[]; judge?: JudgeConfig; generator?: GeneratorConfig
 }
 export interface JudgeConfig { mode: 'default' | 'special-judge' | 'interactive' | 'communication' | 'function'; checkerResourceId?: string; interactorResourceId?: string; managerResourceId?: string; graderResourceId?: string; protocol?: string; command?: string }
+export interface GeneratorConfig { resourceId?: string; count: number; startIndex: number; group: string; arguments: string }
 export interface Subtask { id: string; name: string; testIds: string[]; dependsOn: string[] }
 export interface TestCase {
   id: string; group: string; source: '手写数据' | '生成器'; input: string; expected: string
+  generation?: { resourceId: string; arguments: string[]; index: number }
   lastStatus?: 'passed' | 'wrong-answer' | 'runtime-error' | 'time-limit'; lastTimeMs?: number; lastError?: string
 }
 export interface CodeResource { id: string; role: ResourceRole; path: string; language: 'C++' | 'Java' | 'Python'; content: string; expectedVerdict?: ExpectedVerdict }
@@ -24,10 +26,10 @@ export interface DemoState { version: 1; projects: Project[]; problems: Problem[
 export interface LocalProjectData { schemaVersion: 1; project: Project; problems: Problem[]; contests: Contest[]; commits: CommitRecord[]; exports: ExportRecord[] }
 export function getResourceRoles(kind: Kind): ResourceRole[] {
   switch (kind) {
-    case '交互题': return ['参考实现', '候选解', 'interactor']
-    case '通信题': return ['参考实现', '候选解', 'manager', '角色程序 A', '角色程序 B']
-    case '函数接口题': return ['参考实现', '候选解', 'grader']
-    case '输出题': return ['参考实现', '候选解', 'validator']
+    case '交互题': return ['参考实现', '候选解', '生成器', 'interactor']
+    case '通信题': return ['参考实现', '候选解', '生成器', 'manager', '角色程序 A', '角色程序 B']
+    case '函数接口题': return ['参考实现', '候选解', '生成器', 'grader']
+    case '输出题': return ['参考实现', '候选解', '生成器', 'validator']
     default: return ['参考实现', '候选解', '生成器', 'validator', 'checker']
   }
 }

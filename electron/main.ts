@@ -458,6 +458,45 @@ ipcMain.handle('project:run-tests', async (_event, folder: unknown, source: unkn
   }
 })
 
+ipcMain.handle('project:run-generator', async (_event, folder: unknown, source: unknown, argumentsValue: unknown, language: unknown) => {
+  if (typeof folder !== 'string' || typeof source !== 'string' || !['C++', 'Java', 'Python'].includes(String(language)) || !Array.isArray(argumentsValue) || !argumentsValue.length || argumentsValue.length > 10000 || !argumentsValue.every(args => Array.isArray(args) && args.every(arg => typeof arg === 'string') && JSON.stringify(args).length <= 4096)) throw new Error('生成器运行参数无效。')
+  const canonicalFolder = await fs.realpath(folder)
+  if (!authorizedProjectFolders.has(canonicalFolder)) throw new Error('请先通过系统目录选择器打开并授权此项目。')
+  if (!source.trim() || Buffer.byteLength(source) > 2 * 1024 * 1024) throw new Error('生成器源码过大或为空。')
+  const workDirectory = await fs.mkdtemp(path.join(app.getPath('temp'), 'shammaru-generator-'))
+  const selectedLanguage = String(language) as 'C++' | 'Java' | 'Python'
+  const sourceFile = path.join(workDirectory, selectedLanguage === 'C++' ? 'generator.cpp' : selectedLanguage === 'Java' ? 'Main.java' : 'generator.py')
+  const executable = path.join(workDirectory, process.platform === 'win32' ? 'generator.exe' : 'generator')
+  let command = executable
+  let commandArgs: string[] = []
+  try {
+    await fs.writeFile(sourceFile, source, 'utf8')
+    if (selectedLanguage === 'C++') await execFileAsync('g++', ['-std=c++17', '-O2', '-pipe', sourceFile, '-o', executable], { cwd: workDirectory, timeout: 30000, maxBuffer: 1024 * 1024 })
+    else if (selectedLanguage === 'Java') { await execFileAsync('javac', ['-encoding', 'UTF-8', sourceFile], { cwd: workDirectory, timeout: 30000, maxBuffer: 1024 * 1024 }); command = process.platform === 'win32' ? 'java.exe' : 'java'; commandArgs = ['-cp', workDirectory, 'Main'] }
+    else { command = process.platform === 'win32' ? 'python' : 'python3'; commandArgs = [sourceFile] }
+    const output: string[] = []
+    let totalBytes = 0
+    for (const [index, extraArgs] of (argumentsValue as string[][]).entries()) {
+      const result = await new Promise<{ output: string; error?: string }>(resolve => {
+        const child = spawn(command, [...commandArgs, ...extraArgs], { cwd: workDirectory, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true })
+        const stdout: Buffer[] = []; const stderr: Buffer[] = []; let bytes = 0; let failure = ''
+        const timeout = setTimeout(() => { failure = '运行超过 10000 ms'; child.kill('SIGKILL') }, 10000)
+        const collect = (chunk: Buffer, chunks: Buffer[]) => { bytes += chunk.byteLength; if (bytes <= 4 * 1024 * 1024) chunks.push(chunk); else { failure = '输出超过 4 MiB'; child.kill('SIGKILL') } }
+        child.stdout.on('data', (chunk: Buffer) => collect(chunk, stdout))
+        child.stderr.on('data', (chunk: Buffer) => collect(chunk, stderr))
+        child.on('error', error => { clearTimeout(timeout); resolve({ output: '', error: error.message }) })
+        child.on('close', code => { clearTimeout(timeout); resolve({ output: Buffer.concat(stdout).toString('utf8'), error: failure || (code === 0 ? undefined : Buffer.concat(stderr).toString('utf8').trim() || `生成器退出码 ${code ?? '未知'}。`) }) })
+      })
+      if (result.error) throw new Error(`第 ${index + 1} 个测试点生成失败：${result.error}`)
+      if (!result.output.trim()) throw new Error(`第 ${index + 1} 个测试点生成器没有输出。`)
+      totalBytes += Buffer.byteLength(result.output)
+      if (totalBytes > 64 * 1024 * 1024) throw new Error('本批数据超过 64 MiB，请分批生成。')
+      output.push(result.output)
+    }
+    return output
+  } finally { await fs.rm(workDirectory, { recursive: true, force: true }).catch(() => undefined) }
+})
+
 ipcMain.handle('project:save', async (_event, folder: unknown, value: unknown) => {
   if (typeof folder !== 'string') throw new Error('项目路径无效。')
   const canonicalFolder = await fs.realpath(folder)
