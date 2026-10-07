@@ -7,6 +7,7 @@ import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectVa
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogTitle } from '@/components/ui/dialog'
 import type { GeneratorConfig, Problem } from '../workspace/model'
 import { buildGenerationPlan } from './generation'
+import { GeneratorHelp } from './GeneratorHelp'
 const CodeEditor = lazy(() => import('../editor/CodeEditor'))
 
 export function GeneratorPage({ problem, update, projectPath, dark, back }: { problem: Problem; update: (changes: Partial<Problem>) => void; projectPath: string | null; dark: boolean; back: () => void }) {
@@ -43,7 +44,9 @@ export function GeneratorPage({ problem, update, projectPath, dark, back }: { pr
       <Field><FieldLabel htmlFor="generation-index">起始编号</FieldLabel><Input id="generation-index" disabled={running} type="number" min={1} value={config.startIndex} onChange={event => setConfig({ ...config, startIndex: Number(event.target.value) })} /></Field>
     </FieldGroup>
     {editSource && generator && <section className="generation-editor"><header><h3>{generator.path}</h3><span className="muted">{generator.language}</span></header><Suspense fallback={<p>加载编辑器…</p>}><CodeEditor dark={dark} language={generator.language === 'C++' ? 'cpp' : generator.language.toLowerCase()} value={generator.content} onChange={running ? undefined : content => update({ resources: problem.resources?.map(item => item.id === generator.id ? { ...item, content } : item) })} /></Suspense></section>}
-    <section className="generation-editor"><header><h3>参数脚本</h3><span className="muted">JSON 数组 / 每行一组参数 · {'{index}'} 为编号</span></header><Suspense fallback={<p>加载编辑器…</p>}><CodeEditor dark={dark} language="plaintext" value={config.arguments} onChange={running ? undefined : value => setConfig({ ...config, arguments: value })} /></Suspense></section>
+    <div className="generation-help-actions"><GeneratorHelp /><Button variant="ghost" size="sm" disabled={running} onClick={() => setConfig(current => ({ ...current, arguments: [current.arguments.trimEnd(), '["{index}"]'].filter(Boolean).join('\n') }))}><Plus data-icon="inline-start" />追加种子参数示例</Button><Button variant="ghost" size="sm" disabled={running} onClick={() => setConfig(current => ({ ...current, arguments: [current.arguments.trimEnd(), '[]'].filter(Boolean).join('\n') }))}><Plus data-icon="inline-start" />追加无参数调用</Button></div>
+    <p className="field-help">每行代表一次调用，只填写参数，不填写程序名称。参数含义由生成器源码决定；种子示例适用于这里新建的 Python 模板。</p>
+    <section className="generation-editor"><header><h3>参数脚本</h3><span className="muted">每行一个 JSON 字符串数组 · {'{index}'} 自动替换为编号</span></header><Suspense fallback={<p>加载编辑器…</p>}><CodeEditor dark={dark} language="plaintext" value={config.arguments} onChange={running ? undefined : value => setConfig({ ...config, arguments: value })} /></Suspense></section>
     {error && <p role="alert" className="field-help">{error}</p>}
     {message && <p role="status">{message}</p>}
     <section className="generation-preview"><h3>生成计划 · {plan.length} 个测试点</h3>{plan.slice(0, 5).map(item => <div key={item.index}><span className="mono">{String(item.index).padStart(3, '0')}.in</span><code>{JSON.stringify(item.arguments)}</code></div>)}{plan.length > 5 && <p className="muted">另有 {plan.length - 5} 个测试点</p>}</section>
