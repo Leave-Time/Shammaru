@@ -4,6 +4,7 @@ import path from 'node:path'
 import { promises as fs } from 'node:fs'
 import { execFile, spawn } from 'node:child_process'
 import { promisify } from 'node:util'
+import { credentialStore } from './credentials'
 import type { LocalProjectData, Project } from '../src/features/workspace/model'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
@@ -31,7 +32,6 @@ const authorizedProjectFolders = new Set<string>()
 const projectWrites = new Map<string, Promise<void>>()
 const projectDataPath = (folder: string) => path.join(folder, '.shammaru', 'project.json')
 const recentProjectsPath = () => path.join(app.getPath('userData'), 'recent-projects.json')
-const credentialsPath = () => path.join(app.getPath('userData'), 'credentials.json')
 const execFileAsync = promisify(execFile)
 
 function isLocalProjectData(value: unknown): value is LocalProjectData {
@@ -213,63 +213,43 @@ ipcMain.handle('project:recent-save', async (_event, projects: unknown) => {
 })
 
 ipcMain.handle('credentials:status', async () => {
-  try {
-    const parsed: unknown = JSON.parse(await fs.readFile(credentialsPath(), 'utf8'))
-    return Boolean(parsed && typeof parsed === 'object' && typeof (parsed as { apiKey?: unknown }).apiKey === 'string' && (parsed as { apiKey: string }).apiKey)
-  } catch {
-    return false
-  }
+  try { return Boolean(await credentialStore(app.getPath('userData'), safeStorage).read()) } catch { return false }
 })
 
 ipcMain.handle('credentials:save', async (_event, apiKey: unknown) => {
   if (typeof apiKey !== 'string') throw new Error('模型凭据格式无效。')
-  if (!apiKey.trim()) {
-    await fs.rm(credentialsPath(), { force: true })
-    return false
-  }
-  if (!safeStorage.isEncryptionAvailable()) throw new Error('系统安全存储不可用，未保存凭据。')
-  await fs.mkdir(path.dirname(credentialsPath()), { recursive: true })
-  await fs.writeFile(credentialsPath(), `${JSON.stringify({ apiKey: safeStorage.encryptString(apiKey.trim()).toString('base64') })}\n`, { encoding: 'utf8', mode: 0o600 })
-  return true
+  return credentialStore(app.getPath('userData'), safeStorage).save(apiKey)
 })
 
-ipcMain.handle('model:test-connection', async (_event, endpoint: unknown, model: unknown) => {
-  if (typeof endpoint !== 'string' || typeof model !== 'string' || !endpoint.trim() || !model.trim()) throw new Error('请先填写 API 地址和模型名称。')
-  if (!safeStorage.isEncryptionAvailable()) throw new Error('系统安全存储不可用，无法读取凭据。')
-  let encoded: string
-  try {
-    const parsed: unknown = JSON.parse(await fs.readFile(credentialsPath(), 'utf8'))
-    encoded = parsed && typeof parsed === 'object' && typeof (parsed as { apiKey?: unknown }).apiKey === 'string' ? (parsed as { apiKey: string }).apiKey : ''
-  } catch { encoded = '' }
-  if (!encoded) throw new Error('请先保存模型 API Key。')
-  const apiKey = safeStorage.decryptString(Buffer.from(encoded, 'base64'))
+async function listModels(endpoint: unknown) {
+  if (typeof endpoint !== 'string' || !endpoint.trim()) throw new Error('请先填写 API 地址。')
+  const url = new URL(endpoint)
+  if (!['http:', 'https:'].includes(url.protocol)) throw new Error('API 地址必须使用 HTTP 或 HTTPS。')
+  const apiKey = await credentialStore(app.getPath('userData'), safeStorage).read()
   const controller = new AbortController()
   const timeout = setTimeout(() => controller.abort(), 10000)
   try {
-    const response = await fetch(`${endpoint.replace(/\/$/, '')}/models`, { headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' }, signal: controller.signal })
+    const response = await fetch(`${endpoint.replace(/\/$/, '')}/models`, { headers: { Authorization: `Bearer ${apiKey}` }, signal: controller.signal })
     if (!response.ok) throw new Error(`服务返回 HTTP ${response.status}。`)
-    const payload: unknown = await response.json()
-    const models = payload && typeof payload === 'object' && Array.isArray((payload as { data?: unknown }).data) ? (payload as { data: { id?: unknown }[] }).data.map(item => typeof item.id === 'string' ? item.id : '').filter(Boolean) : []
-    if (models.length && !models.includes(model.trim())) throw new Error(`服务已连接，但模型列表中没有“${model.trim()}”。`)
-    return { ok: true, message: models.length ? `连接成功，已找到模型“${model.trim()}”。` : '连接成功，服务未返回可枚举的模型列表。' }
+    const payload = await response.json() as { data?: { id?: unknown }[] }
+    if (!Array.isArray(payload.data)) throw new Error('服务未返回模型列表，请手动填写模型名称。')
+    return [...new Set(payload.data.flatMap(item => item && typeof item.id === 'string' ? [item.id] : []))].sort()
   } catch (error) {
     if (error instanceof Error && error.name === 'AbortError') throw new Error('连接超时，请检查地址和网络。')
-    throw error instanceof Error ? error : new Error('模型服务连接失败。')
-  } finally {
-    clearTimeout(timeout)
-  }
-})
+    throw error
+  } finally { clearTimeout(timeout) }
+}
 
+ipcMain.handle('model:list', (_event, endpoint: unknown) => listModels(endpoint))
+ipcMain.handle('model:test-connection', async (_event, endpoint: unknown, model: unknown) => {
+  if (typeof model !== 'string' || !model.trim()) throw new Error('请先选择模型。')
+  const models = await listModels(endpoint)
+  if (models.length && !models.includes(model.trim())) throw new Error(`服务已连接，但模型列表中没有“${model}”。`)
+  return { ok: true, message: '模型服务连接成功。' }
+})
 ipcMain.handle('agent:ask', async (_event, endpoint: unknown, model: unknown, prompt: unknown, context: unknown) => {
   if (typeof endpoint !== 'string' || typeof model !== 'string' || typeof prompt !== 'string' || !prompt.trim() || !context || typeof context !== 'object') throw new Error('Agent 请求参数不完整。')
-  if (!safeStorage.isEncryptionAvailable()) throw new Error('系统安全存储不可用，无法读取凭据。')
-  let encoded = ''
-  try {
-    const parsed: unknown = JSON.parse(await fs.readFile(credentialsPath(), 'utf8'))
-    encoded = parsed && typeof parsed === 'object' && typeof (parsed as { apiKey?: unknown }).apiKey === 'string' ? (parsed as { apiKey: string }).apiKey : ''
-  } catch { /* Missing credentials are reported below. */ }
-  if (!encoded) throw new Error('请先在工作区设置中保存模型 API Key。')
-  const apiKey = safeStorage.decryptString(Buffer.from(encoded, 'base64'))
+  const apiKey = await credentialStore(app.getPath('userData'), safeStorage).read()
   const controller = new AbortController()
   const timeout = setTimeout(() => controller.abort(), 60000)
   const system = '你是 Shammaru 出题助手。请帮助出题者完善算法题，严谨指出风险。只能提出建议，不要声称已执行命令或写入文件。若建议修改中文题面，请在 JSON 中返回 proposedStatement；否则返回 null。只返回 JSON：{"message":"给出分析和建议","proposedStatement":"完整的新题面或 null"}。'
