@@ -37,6 +37,7 @@ interface Window {
     loadRecentProjects: () => Promise<import('../src/features/workspace/model').Project[]>
     saveRecentProjects: (projects: import('../src/features/workspace/model').Project[]) => Promise<boolean>
     credentialsStatus: () => Promise<boolean>
+    listModels: (endpoint: string) => Promise<string[]>
     saveCredentials: (apiKey: string) => Promise<boolean>
     testModelConnection: (endpoint: string, model: string) => Promise<{ ok: boolean; message: string }>
     askAgent: (endpoint: string, model: string, prompt: string, context: unknown) => Promise<{ message: string; proposedStatement: string | null }>

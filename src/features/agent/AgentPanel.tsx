@@ -5,11 +5,12 @@ import { Badge } from '@/components/ui/badge'
 import { Textarea } from '@/components/ui/textarea'
 import type { Problem } from '../workspace/model'
 
-type AgentSettings = { endpoint: string; model: string; prompt: string }
+import { useModelSettings } from './modelSettings'
+import { ModelPicker } from './ModelPicker'
 
 export function AgentPanel({ problem, dark, accept, close }: { problem: Problem | undefined; dark: boolean; accept: (id: string, base: string, next: string) => void; close: () => void }) {
   void dark
-  const [settings, setSettings] = useState<AgentSettings>({ endpoint: '', model: '', prompt: '' })
+  const [settings, updateSettings] = useModelSettings()
   const [hasCredentials, setHasCredentials] = useState(false)
   const [task, setTask] = useState('')
   const [message, setMessage] = useState('')
@@ -17,11 +18,10 @@ export function AgentPanel({ problem, dark, accept, close }: { problem: Problem 
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   useEffect(() => {
-    try {
-      const saved = JSON.parse(localStorage.getItem('shammaru-settings-v1') || '{}') as Partial<AgentSettings>
-      setSettings({ endpoint: saved.endpoint || '', model: saved.model || '', prompt: saved.prompt || '' })
-    } catch { /* Use empty settings when local preferences are unavailable. */ }
-    void window.projectFiles?.credentialsStatus?.().then(setHasCredentials).catch(() => setHasCredentials(false))
+    const refresh = () => { void window.projectFiles?.credentialsStatus?.().then(setHasCredentials).catch(() => setHasCredentials(false)) }
+    refresh()
+    window.addEventListener('shammaru-credentials-changed', refresh)
+    return () => window.removeEventListener('shammaru-credentials-changed', refresh)
   }, [])
   const ready = Boolean(hasCredentials && settings.endpoint && settings.model && problem)
   async function ask(request = task) {
@@ -37,7 +37,7 @@ export function AgentPanel({ problem, dark, accept, close }: { problem: Problem 
   return <aside className="agent-panel">
     <header><span><Sparkles size={16} />AI 协作</span><Button aria-label="关闭 AI 面板" variant="ghost" size="icon-xs" onClick={close}><X /></Button></header>
     <div className="agent-context"><FileText size={13} /><span className="truncate">{problem?.title ?? '项目工作区'}</span><Badge variant={ready ? 'secondary' : 'outline'}>{ready ? '已连接' : '未配置模型'}</Badge></div>
-    <div className="agent-conversation"><div className="assistant-avatar"><Sparkles size={20} /></div><h2>一起打磨这道题</h2><p className="muted">Agent 会先分析当前题目，再把修改建议交给你确认。</p>
+    <div className="agent-conversation"><ModelPicker endpoint={settings.endpoint} model={settings.model} change={model => updateSettings({ model })} /><p className="muted">切换模型用于下一次发送，正在进行的请求继续使用原模型。</p><div className="assistant-avatar"><Sparkles size={20} /></div><h2>一起打磨这道题</h2><p className="muted">Agent 会先分析当前题目，再把修改建议交给你确认。</p>
       {!ready && <div className="agent-task-status"><span><Sparkles /></span><div><strong>尚未连接模型</strong><small>请在工作区设置中保存 API Key、地址和模型名称</small></div></div>}
       {message && <div className="assistant-message"><span><Sparkles />Agent 回复</span><p>{message}</p></div>}
       {proposal && problem && <div className="agent-proposal"><div className="agent-proposal-head"><strong>题面修改建议</strong><Badge variant="outline">待确认</Badge></div><Textarea value={proposal} onChange={event => setProposal(event.target.value)} /><div className="flex gap-2 justify-end"><Button size="sm" variant="outline" onClick={() => setProposal(null)}>拒绝</Button><Button size="sm" onClick={() => { accept(problem.id, problem.statements['zh-CN'] || '', proposal); setProposal(null) }}><Check data-icon="inline-start" />接受修改</Button></div></div>}

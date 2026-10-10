@@ -8,21 +8,19 @@ import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import type { DemoState, Page, Problem } from './model'
 import { GeneratorHelp } from '../testing/GeneratorHelp'
+import { ModelPicker } from '../agent/ModelPicker'
+import { useModelSettings } from '../agent/modelSettings'
 
-type SettingsDraft = { provider: string; endpoint: string; model: string; prompt: string; readProject: boolean; allowCommands: boolean }
-const defaultSettings: SettingsDraft = { provider: 'OpenAI 兼容接口', endpoint: 'https://api.openai.com/v1', model: '', prompt: '', readProject: true, allowCommands: false }
 
 function SettingsPage({ dark, theme, setTheme, notice }: { dark: boolean; theme: string; setTheme: (value: string) => void; notice: (message: string) => void }) {
-  const [draft, setDraft] = useState<SettingsDraft>(() => { try { return { ...defaultSettings, ...JSON.parse(localStorage.getItem('shammaru-settings-v1') || '{}') } } catch { return defaultSettings } })
+  const [draft, update] = useModelSettings()
   const [tools, setTools] = useState<{ id: string; label: string; available: boolean; version: string }[]>([])
   const [detectingTools, setDetectingTools] = useState(false)
   const [apiKey, setApiKey] = useState('')
   const [hasCredentials, setHasCredentials] = useState(false)
   const [credentialBusy, setCredentialBusy] = useState(false)
   const [connectionMessage, setConnectionMessage] = useState('')
-  useEffect(() => { localStorage.setItem('shammaru-settings-v1', JSON.stringify(draft)) }, [draft])
   useEffect(() => { void window.projectFiles?.credentialsStatus?.().then(setHasCredentials).catch(() => setHasCredentials(false)) }, [])
-  function update(changes: Partial<SettingsDraft>) { setDraft(current => ({ ...current, ...changes })) }
   async function detectTools() {
     if (!window.projectFiles?.detectTools) { notice('请在 Shammaru 桌面应用中检测本机工具链。'); return }
     setDetectingTools(true)
@@ -33,7 +31,7 @@ function SettingsPage({ dark, theme, setTheme, notice }: { dark: boolean; theme:
   async function saveCredentials() {
     if (!window.projectFiles?.saveCredentials) { notice('请在 Shammaru 桌面应用中保存模型凭据。'); return }
     setCredentialBusy(true); setConnectionMessage('')
-    try { setHasCredentials(await window.projectFiles.saveCredentials(apiKey)); setApiKey(''); notice(apiKey.trim() ? '模型 API Key 已安全保存。' : '模型 API Key 已删除。') }
+    try { setHasCredentials(await window.projectFiles.saveCredentials(apiKey)); setApiKey(''); window.dispatchEvent(new Event('shammaru-credentials-changed')); notice(apiKey.trim() ? '模型 API Key 已保存。' : '模型 API Key 已删除。') }
     catch (error) { setConnectionMessage(error instanceof Error ? error.message : '模型凭据保存失败。') }
     finally { setCredentialBusy(false) }
   }
@@ -50,7 +48,7 @@ function SettingsPage({ dark, theme, setTheme, notice }: { dark: boolean; theme:
     <section className="settings-section"><h2>模型服务</h2><FieldGroup>
       <Field><FieldLabel htmlFor="settings-provider">模型提供商</FieldLabel><NativeSelect id="settings-provider" value={draft.provider} onChange={e=>update({provider:e.target.value})}><NativeSelectOption value="OpenAI 兼容接口">OpenAI 兼容接口</NativeSelectOption><NativeSelectOption value="本地模型">本地模型（OpenAI 兼容接口）</NativeSelectOption></NativeSelect><span className="field-help">当前连接测试使用 OpenAI 兼容的 /models 接口。</span></Field>
       <Field><FieldLabel htmlFor="settings-endpoint">API 地址</FieldLabel><Input id="settings-endpoint" value={draft.endpoint} onChange={e=>update({endpoint:e.target.value})}/></Field>
-      <Field><FieldLabel htmlFor="settings-model">模型名称</FieldLabel><Input id="settings-model" value={draft.model} placeholder="例如 gpt-4.1-mini" onChange={e=>update({model:e.target.value})}/></Field>
+      <ModelPicker endpoint={draft.endpoint} model={draft.model} change={model => update({ model })} />
       <Field><FieldLabel htmlFor="settings-api-key">API Key</FieldLabel><Input id="settings-api-key" type="password" autoComplete="off" value={apiKey} onChange={e=>setApiKey(e.target.value)} placeholder={hasCredentials ? '已保存，如需更换请重新输入' : '输入后安全保存到本机'} /></Field>
       <div className="settings-inline-actions"><Button variant="outline" disabled={credentialBusy || !apiKey.trim()} onClick={()=>void saveCredentials()}>保存凭据</Button><Button variant="outline" disabled={credentialBusy || !hasCredentials} onClick={()=>void testConnection()}>测试连接</Button><Badge variant={hasCredentials ? 'secondary' : 'outline'}>{hasCredentials ? '凭据已保存' : '需要配置 API 凭据'}</Badge></div>
       {connectionMessage && <p className="field-help" role="status">{connectionMessage}</p>}

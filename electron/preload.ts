@@ -41,6 +41,7 @@ contextBridge.exposeInMainWorld('projectFiles', {
   loadRecentProjects: () => ipcRenderer.invoke('project:recent-load') as Promise<import('../src/features/workspace/model').Project[]>,
   saveRecentProjects: (projects: import('../src/features/workspace/model').Project[]) => ipcRenderer.invoke('project:recent-save', projects) as Promise<boolean>,
   credentialsStatus: () => ipcRenderer.invoke('credentials:status') as Promise<boolean>,
+  listModels: (endpoint: string) => ipcRenderer.invoke('model:list', endpoint) as Promise<string[]>,
   saveCredentials: (apiKey: string) => ipcRenderer.invoke('credentials:save', apiKey) as Promise<boolean>,
   testModelConnection: (endpoint: string, model: string) => ipcRenderer.invoke('model:test-connection', endpoint, model) as Promise<{ ok: boolean; message: string }>,
   askAgent: (endpoint: string, model: string, prompt: string, context: unknown) => ipcRenderer.invoke('agent:ask', endpoint, model, prompt, context) as Promise<{ message: string; proposedStatement: string | null }>,
