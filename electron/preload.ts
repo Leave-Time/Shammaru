@@ -36,6 +36,7 @@ contextBridge.exposeInMainWorld('windowControls', {
 })
 
 contextBridge.exposeInMainWorld('projectFiles', {
+  openRecent: (folder: string) => ipcRenderer.invoke('project:open-recent', folder) as Promise<{ path: string; name: string; project: import('../src/features/workspace/model').LocalProjectData | null }>,
   openFolder: () => ipcRenderer.invoke('project:open-folder') as Promise<{ path: string; name: string; project: import('../src/features/workspace/model').LocalProjectData | null } | null>,
   createFolder: (name: string) => ipcRenderer.invoke('project:create-folder', name) as Promise<{ path: string; name: string; project: import('../src/features/workspace/model').LocalProjectData } | null>,
   loadRecentProjects: () => ipcRenderer.invoke('project:recent-load') as Promise<import('../src/features/workspace/model').Project[]>,

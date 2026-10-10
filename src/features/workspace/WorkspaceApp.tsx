@@ -29,6 +29,7 @@ export default function WorkspaceApp() {
   const [saveError,setSaveError]=useState(false)
   const [saveStatus,setSaveStatus]=useState<'idle'|'saving'|'saved'|'error'>('idle')
   const [localProjectPath,setLocalProjectPath]=useState<string|null>(null)
+  const [recentReady,setRecentReady]=useState(!window.projectFiles?.loadRecentProjects)
   const [dialog,setDialog]=useState<'problem'|'project'|'copy'|'export'|null>(null)
   const [name,setName]=useState('')
   const [kind,setKind]=useState<Kind>('传统题')
@@ -52,13 +53,13 @@ export default function WorkspaceApp() {
     void window.projectFiles.loadRecentProjects().then(recent=>{
       if(!recent.length) return
       setState(current=>({ ...current, projects: [...recent, ...current.projects.filter(project => !recent.some(item => item.path === project.path))] }))
-    }).catch(()=>undefined)
+    }).catch(()=>undefined).finally(()=>setRecentReady(true))
   },[])
   useEffect(()=>{
-    if(!window.projectFiles?.saveRecentProjects) return
+    if(!recentReady || !window.projectFiles?.saveRecentProjects) return
     const localProjects=state.projects.filter(item => /^(\/|[A-Za-z]:[\\/])/.test(item.path))
     void window.projectFiles.saveRecentProjects(localProjects).catch(()=>undefined)
-  },[state.projects])
+  },[state.projects,recentReady])
   useEffect(()=>{try{localStorage.setItem('shammaru-preview-v1',JSON.stringify(state));setSaveError(false)}catch{setSaveError(true)}},[state])
   useEffect(()=>{
     if(!localProjectPath)return
@@ -120,9 +121,8 @@ export default function WorkspaceApp() {
   async function openProjectFolder(expectedPath?:string){
     if(!window.projectFiles){setMessage('本地项目目录只能在桌面应用中打开。');return}
     try {
-      const folder=await window.projectFiles.openFolder()
+      const folder=expectedPath ? await window.projectFiles.openRecent(expectedPath) : await window.projectFiles.openFolder()
       if(!folder)return
-      if(expectedPath&&folder.path!==expectedPath){setMessage('所选目录与历史项目路径不匹配，项目未切换。');return}
       const existing=state.projects.find(item=>item.path===folder.path)
       const disk=folder.project
       const projectRecord=disk?{...disk.project,path:folder.path}:existing??{id:crypto.randomUUID(),name:folder.name,path:folder.path}

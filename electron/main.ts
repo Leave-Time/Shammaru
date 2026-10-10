@@ -138,11 +138,8 @@ ipcMain.on('window:maximize-toggle', () => {
 })
 ipcMain.on('window:close', () => win?.close())
 ipcMain.handle('window:is-maximized', () => win?.isMaximized() ?? false)
-ipcMain.handle('project:open-folder', async () => {
-  if (!win) return null
-  const result = await dialog.showOpenDialog(win, { properties: ['openDirectory'] })
-  if (result.canceled || !result.filePaths[0]) return null
-  const folder = await fs.realpath(result.filePaths[0])
+async function openProjectDirectory(requestedPath: string) {
+  const folder = await fs.realpath(requestedPath)
   const stat = await fs.stat(folder)
   if (!stat.isDirectory()) throw new Error('选择的路径不是文件夹。')
   authorizedProjectFolders.delete(folder)
@@ -158,6 +155,23 @@ ipcMain.handle('project:open-folder', async () => {
   }
   authorizedProjectFolders.add(folder)
   return { path: folder, name: path.basename(folder) || folder, project }
+}
+
+ipcMain.handle('project:open-folder', async () => {
+  if (!win) return null
+  const result = await dialog.showOpenDialog(win, { properties: ['openDirectory'] })
+  if (result.canceled || !result.filePaths[0]) return null
+  return openProjectDirectory(result.filePaths[0])
+})
+
+ipcMain.handle('project:open-recent', async (_event, requestedPath: unknown) => {
+  if (typeof requestedPath !== 'string' || !path.isAbsolute(requestedPath)) throw new Error('项目路径无效。')
+  const recent: unknown = JSON.parse(await fs.readFile(recentProjectsPath(), 'utf8'))
+  if (!Array.isArray(recent) || !recent.some(item => isProject(item) && item.path === requestedPath)) throw new Error('此项目不在最近项目中，请使用“打开本地项目”。')
+  try { return await openProjectDirectory(requestedPath) } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') throw new Error('项目目录已移动或删除，请使用“打开本地项目”选择新的位置。')
+    throw error
+  }
 })
 
 ipcMain.handle('project:create-folder', async (_event, name: unknown) => {

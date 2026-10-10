@@ -32,6 +32,7 @@ interface Window {
     onMaximizedChange: (listener: (maximized: boolean) => void) => () => void
   }
   projectFiles?: {
+    openRecent: (folder: string) => Promise<{ path: string; name: string; project: import('../src/features/workspace/model').LocalProjectData | null }>
     openFolder: () => Promise<{ path: string; name: string; project: import('../src/features/workspace/model').LocalProjectData | null } | null>
     createFolder: (name: string) => Promise<{ path: string; name: string; project: import('../src/features/workspace/model').LocalProjectData } | null>
     loadRecentProjects: () => Promise<import('../src/features/workspace/model').Project[]>
