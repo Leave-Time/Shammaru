@@ -12,6 +12,7 @@ import { loadDemo, type ExportRecord, type LocalProjectData, type Page, type Sec
 import { ProblemWorkspace } from '../editor/ProblemWorkspace'
 import { ProjectPages } from './ProjectPages'
 import { AgentPanel } from '../agent/AgentPanel'
+import { InteractiveGuide } from './InteractiveGuide'
 
 export default function WorkspaceApp() {
   const [state,setState]=useState(loadDemo)
@@ -23,6 +24,8 @@ export default function WorkspaceApp() {
   const [query,setQuery]=useState('')
   const [ai,setAi]=useState(true)
   const [menu,setMenu]=useState(false)
+  const [guideStep,setGuideStep]=useState(() => { const saved = Number(localStorage.getItem('shammaru-tour-step')); return Number.isInteger(saved) && saved >= 0 && saved < 6 ? saved : 0 })
+  const [guideOpen,setGuideOpen]=useState(false)
   const [theme,setTheme]=useState('system')
   const [systemDark,setSystemDark]=useState(matchMedia('(prefers-color-scheme: dark)').matches)
   const [message,setMessage]=useState('')
@@ -86,7 +89,7 @@ export default function WorkspaceApp() {
       setMessage('请先从历史项目中打开一个项目，再进入题库、组卷或版本管理。')
       return
     }
-    setPage(p);setClosed(p==='home');setMenu(false)
+    setPage(p);if(p==='home')setClosed(true);setMenu(false)
   }
   function selectProblem(id:string){setSelected(id);setPage('problem');setClosed(false);setMenu(false)}
   function selectProject(id:string){const record=state.projects.find(item=>item.id===id);if(record&&(/^(\/|[A-Za-z]:[\\/])/.test(record.path))){void openProjectFolder(record.path);return}setLocalProjectPath(null);setSaveStatus('idle');setProject(id);setSelected(state.problems.find(p=>p.project===id)?.id??'');setPage('library');setClosed(false);setMenu(false)}
@@ -136,6 +139,9 @@ export default function WorkspaceApp() {
     }
   }
   function notify(message:string){
+    if(message==='开始交互式引导'){setGuideStep(0);localStorage.setItem('shammaru-tour-step','0');setGuideOpen(true);return}
+    if(message==='继续交互式引导'){setGuideOpen(true);return}
+    if(message==='打开使用文档'){navigate('guide');return}
     if(message==='请选择要打开的本地项目目录。'){void openProjectFolder();return}
     setMessage(message)
   }
@@ -143,10 +149,19 @@ export default function WorkspaceApp() {
   return <div className={`app-shell ${ai&&!closed?'with-agent':''} ${menu?'menu-open':''} ${closed?'is-home':''}`}>
     <Sidebar state={state} project={project} selected={selected} page={page} query={query} setQuery={setQuery} navigate={navigate} selectProject={selectProject} selectProblem={selectProblem} create={create} addProject={()=>{setName('');setDialog('project')}} projectOpen={!closed} localProject={Boolean(localProjectPath)}/>
     <div className="main-column"><header className="topbar window-titlebar"><div className="topbar-brand"><span className="topbar-mark">sh</span><strong>shammaru</strong></div><Button className="mobile-menu" size="icon-sm" variant="ghost" aria-label="打开项目导航" onClick={()=>setMenu(v=>!v)}><Menu/></Button><div className="breadcrumb"><Button variant="ghost" size="icon-xs" aria-label="返回工作区首页" onClick={()=>navigate('home')}><Home/></Button><ChevronRight size={13}/><FolderOpen size={14}/><span>{closed?'工作区首页':currentProject.name}</span>{!closed&&<><ChevronRight size={13}/><span>{page==='problem'?problem?.title:'工作区'}</span></>}</div><div className="topbar-actions">{!closed&&<Badge variant="outline">{localProjectPath?'本地项目':'浏览器草稿'}</Badge>}{!closed&&<Button variant="ghost" size="sm" onClick={()=>navigate('history')}><GitBranch data-icon="inline-start"/>main</Button>}{!closed&&<Button variant="outline" size="sm" onClick={openExport}><Download data-icon="inline-start"/>导出</Button>}<Button aria-label="切换 AI 面板" variant={ai&&!closed?'secondary':'ghost'} size="icon-sm" onClick={()=>setAi(v=>!v)}><PanelRight/></Button>{!closed&&<Button variant="ghost" size="sm" className="close-project" onClick={()=>{setClosed(true);setPage('home');setAi(false);setMessage('项目已关闭，仍保留在最近项目中。')}}><X data-icon="inline-start"/>关闭项目</Button>}{hasWindowControls&&<div className="window-controls"><button className="window-control" aria-label="最小化窗口" onClick={()=>window.windowControls?.minimize()}><Minus size={14}/></button><button className="window-control" aria-label={windowMaximized?'还原窗口':'最大化窗口'} onClick={()=>window.windowControls?.toggleMaximize()}>{windowMaximized?<Square size={12}/>:<Square size={14}/>}</button><button className="window-control close" aria-label="关闭窗口" onClick={()=>window.windowControls?.close()}><X size={14}/></button></div>}</div></header>
-      <main>{closed?<ProjectPages page="home" state={state} project={project} query={query} selectProblem={selectProblem} selectProject={selectProject} create={create} change={setState} copy={()=>undefined} dark={dark} theme={theme} setTheme={setTheme} notice={notify} localProjectPath={localProjectPath}/>:page==='problem'&&problem?<ProblemWorkspace key={problem.id} problem={problem} update={update} dark={dark} section={section} setSection={setSection} notice={setMessage} projectPath={localProjectPath}/>:<ProjectPages key={`${page}-${project}`} page={page==='problem'?'library':page} state={state} project={project} query={query} selectProblem={selectProblem} selectProject={selectProject} create={create} change={setState} copy={p=>{setCopySource(p);setName(p.title+' · 副本');setCopyTarget(project);setDialog('copy')}} dark={dark} theme={theme} setTheme={setTheme} notice={notify} localProjectPath={localProjectPath}/>}</main>
+      <main>{closed&&page==='home'?<ProjectPages page="home" state={state} project={project} query={query} selectProblem={selectProblem} selectProject={selectProject} create={create} change={setState} copy={()=>undefined} dark={dark} theme={theme} setTheme={setTheme} notice={notify} localProjectPath={localProjectPath}/>:page==='problem'&&problem?<ProblemWorkspace key={problem.id} problem={problem} update={update} dark={dark} section={section} setSection={setSection} notice={setMessage} projectPath={localProjectPath}/>:<ProjectPages key={`${page}-${project}`} page={page==='problem'?'library':page} state={state} project={project} query={query} selectProblem={selectProblem} selectProject={selectProject} create={create} change={setState} copy={p=>{setCopySource(p);setName(p.title+' · 副本');setCopyTarget(project);setDialog('copy')}} dark={dark} theme={theme} setTheme={setTheme} notice={notify} localProjectPath={localProjectPath}/>}</main>
       <footer className="statusbar"><span><GitBranch size={12}/>main<span className="status-dot"/>{localProjectPath?(saveStatus==='saving'?'本地文件保存中…':saveStatus==='error'?'本地文件保存失败':'本地文件已保存'):saveError?'浏览器草稿保存失败':'浏览器草稿已保存'}</span><span>{localProjectPath?'本地项目文件':'浏览器草稿 · AI 尚未配置'}<span>UTF-8</span></span></footer>
     </div>
     {ai&&!closed&&<AgentPanel problem={problem} dark={dark} close={()=>setAi(false)} accept={(id,base,next)=>{const target=state.problems.find(p=>p.id===id);if(target?.statements['zh-CN']!==base){setMessage('题面已发生变化，请重新生成建议后审阅。');return}setState(s=>({...s,problems:s.problems.map(p=>p.id===id?{...p,statements:{...p.statements,'zh-CN':next}}:p)}));setMessage('已接受修改并保存。')}}/>}
+    {guideOpen && <InteractiveGuide step={guideStep} setStep={step => { setGuideStep(step);localStorage.setItem('shammaru-tour-step',String(step)) }} pause={()=>setGuideOpen(false)} projectOpen={!closed} problem={problem} exported={(state.exports??[]).some(item=>item.project===project)} act={(step,secondary)=>{
+      if(step===0){if(secondary){setName('');setDialog('project')}else void openProjectFolder();return}
+      if(step===1){create();return}
+      if(step===4){navigate('settings');return}
+      if(closed){setMessage('请先打开项目。');return}
+      if(step===5){openExport();return}
+      if(!problem){setMessage('请先选择或创建一道题目。');return}
+      selectProblem(problem.id);setSection(step===3?'tests':secondary?'metadata':'statement')
+    }} />}
     {message&&<div className="feedback" role="status">{message}<Button variant="ghost" size="icon-xs" aria-label="关闭提示" onClick={()=>setMessage('')}><X/></Button></div>}
     <Dialog open={dialog!==null} onOpenChange={open=>{if(!open)setDialog(null)}}><DialogContent><DialogTitle>{dialog==='project'?'创建本地项目':dialog==='copy'?'复制到项目':dialog==='export'?'导出项目快照':'创建一道新题'}</DialogTitle><DialogDescription>{dialog==='project'?'选择父目录后，Shammaru 会创建项目目录并保存本地项目文件。':dialog==='export'?'先确认检查结果。将下载项目数据快照；不会生成目标平台题包。':'当前项目数据会自动保存到本地文件或浏览器草稿。'}</DialogDescription>{dialog==='export'?<FieldGroup><Field><FieldLabel htmlFor="export-target">目标格式</FieldLabel><NativeSelect id="export-target" value={exportTarget} onChange={e=>setExportTarget(e.target.value)}>{['Polygon','Codeforces','DOMjudge','ICPC problem package'].map(v=><NativeSelectOption key={v}>{v}</NativeSelectOption>)}</NativeSelect></Field><div className="export-check"><div className="export-check-summary"><Badge variant={exportWarnings.length?'outline':'secondary'}>{exportWarnings.length?`${exportWarnings.length} 项需确认`:'检查通过'}</Badge><span>{exportChecks.length-exportWarnings.length}/{exportChecks.length} 项通过</span></div><div className="export-check-list">{exportChecks.map(check=><div key={check.label} className={check.ok?'export-check-row':'export-check-row warning'}>{check.ok?<CheckCircle2 size={14}/>:<AlertTriangle size={14}/>}<span>{check.label}</span></div>)}</div>{exportWarnings.length>0&&<label className="export-acknowledge"><Checkbox checked={exportAcknowledged} onCheckedChange={value=>setExportAcknowledged(value===true)}/><span>我了解这将导出未验证草稿，检查结果会随快照保存。</span></label>}<p>当前文件为项目数据快照，不是所选平台的正式题包。</p></div></FieldGroup>:<FieldGroup><Field><FieldLabel htmlFor="new-name">{dialog==='project'?'项目名称':'题目名称'}</FieldLabel><Input id="new-name" autoFocus value={name} onChange={e=>setName(e.target.value)} placeholder={dialog==='project'?'例如：春季训练赛 2027':'给你的新想法起个名字'}/></Field>{dialog==='problem'&&<Field><FieldLabel htmlFor="kind">题型模板</FieldLabel><NativeSelect id="kind" value={kind} onChange={e=>setKind(e.target.value as Kind)}>{['传统题','交互题','通信题','函数接口题','输出题'].map(v=><NativeSelectOption key={v}>{v}</NativeSelectOption>)}</NativeSelect></Field>}{dialog==='copy'&&<Field><FieldLabel htmlFor="target-project">目标项目</FieldLabel><NativeSelect id="target-project" value={copyTarget} onChange={e=>setCopyTarget(e.target.value)}>{state.projects.map(p=><NativeSelectOption key={p.id} value={p.id}>{p.name}</NativeSelectOption>)}</NativeSelect></Field>}</FieldGroup>}<DialogFooter><Button variant="outline" onClick={()=>setDialog(null)}>取消</Button><Button disabled={dialog!=='export'&&!name.trim()||(dialog==='export'&&exportWarnings.length>0&&!exportAcknowledged)} onClick={dialog==='export'?download:submit}>{dialog==='export'?<Download data-icon="inline-start"/>:<Plus data-icon="inline-start"/>}{dialog==='export'?'下载项目快照':dialog==='copy'?'创建独立副本':'创建'}</Button></DialogFooter></DialogContent></Dialog>
   </div>
