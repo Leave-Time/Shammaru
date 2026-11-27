@@ -109,7 +109,7 @@ export function TestsPage({ problem, update, projectPath, dark }: { problem: Pro
         <Button disabled={!canRun} title={problem.kind !== '传统题' ? '当前运行器仅支持传统题' : !projectPath ? '请先打开本地项目' : !tests.length ? '请先添加测试点' : !problem.code.trim() ? '请先编写参考程序' : undefined} onClick={() => setConfirmRun(true)}><Play data-icon="inline-start" />{running ? '运行中…' : '运行测试'}</Button>
       </div>
     </div>
-    {!projectPath && <div className="demo-banner"><FlaskConical size={15} />打开本地项目后，可在确认执行后使用本机 C++ 工具链运行参考程序。</div>}
+    {!projectPath && <div className="demo-banner"><FlaskConical size={15} />打开本地项目后，可在确认执行后使用本机 {language} 工具链运行参考程序。</div>}
     {problem.kind !== '传统题' && <div className="demo-banner"><FlaskConical size={15} />当前题型需要专用的交互、通信或函数接口判定流程，暂不能使用标准输入输出运行器。</div>}
     {runError && <div className="demo-banner" role="alert"><AlertCircle size={15} />{runError}</div>}
     <div className="test-summary"><div><strong>{tests.length.toLocaleString()}</strong><span>测试点</span></div><div><strong>{runResults.length ? passed.toLocaleString() : '—'}</strong><span>通过</span></div><div><strong>{runResults.length ? failed.toLocaleString() : '—'}</strong><span>未通过</span></div><div><strong>{groups.filter(item => tests.some(test => test.group === item)).length}</strong><span>已使用测试组</span></div></div>

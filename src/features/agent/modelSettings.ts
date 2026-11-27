@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
-export type ModelSettings = { provider: string; endpoint: string; model: string; prompt: string; readProject: boolean; allowCommands: boolean }
-const defaults: ModelSettings = { provider: 'OpenAI 兼容接口', endpoint: 'https://api.openai.com/v1', model: '', prompt: '', readProject: true, allowCommands: false }
+export type ThinkingLevel = 'low' | 'medium' | 'high'
+export type ModelSettings = { provider: string; endpoint: string; model: string; thinking: ThinkingLevel; prompt: string; readProject: boolean; allowCommands: boolean }
+const defaults: ModelSettings = { provider: 'OpenAI 兼容接口', endpoint: 'https://api.openai.com/v1', model: '', thinking: 'medium', prompt: '', readProject: true, allowCommands: false }
 function read(): ModelSettings {
   try { return { ...defaults, ...JSON.parse(localStorage.getItem('shammaru-settings-v1') || '{}') } } catch { return defaults }
 }
